@@ -33,7 +33,7 @@ func TestStartupAndHookPTYFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine := turn.NewWithRuntimeConfig(s, cfg, cfg.SystemPrompt)
+	engine := openFixtureDurableEngine(t, s, cfg, cfg.SystemPrompt)
 	defer engine.Close()
 	done := make(chan struct{})
 	joined := make(chan struct{})

@@ -31,7 +31,7 @@ func TestGenerationReadyProcessHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := NewWithRuntimeConfig(s, config.Load(filepath.Dir(path)), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(filepath.Dir(path)), "")
 	defer e.Close()
 	if _, err = s.CreateSession(ctx, "ready", "ready", nil); err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestGenerationReadySurvivesKilledOwnerWithoutReplayingTools(t *testing.T) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "continued settled generation"}}, Usage: &goai.Usage{Input: 11, Output: 3}}}, nil
 	})
-	e := NewWithRuntimeConfig(s, config.Load(root), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 	defer e.Close()
 	if err = e.RegisterTool(tools.RegisteredTool{Name: "ready-effect", Description: "current tool description", Parameters: json.RawMessage(`{"type":"object"}`), Executor: func(context.Context, tools.ToolRuntime, goai.ToolCall) (string, error) {
 		toolsRun.Add(1)
@@ -220,7 +220,7 @@ func TestGenerationReadyFailurePreventsProviderDispatch(t *testing.T) {
 		calls.Add(1)
 		return nil, nil
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	run, err := e.SubmitPrompt(ctx, RunInput{SessionID: "A", Prompt: "must not dispatch", Model: "mock-stream"})
 	if err != nil {

@@ -31,7 +31,7 @@ func TestLoadedWebSkillCatalogueAndCapturedInvocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := turn.NewWithRuntimeConfig(s, cfg, "")
+	e := openWebDurableFixture(t, s, cfg)
 	defer e.Close()
 	srv := New(s, e, cfg)
 	for _, id := range []string{"A", "B"} {

@@ -27,6 +27,7 @@ import (
 	"github.com/rcarmo/gi/internal/turn"
 	"github.com/rcarmo/gi/internal/web"
 	goai "github.com/rcarmo/go-ai"
+	"github.com/rcarmo/go-ai/durable"
 )
 
 func main() {
@@ -488,7 +489,15 @@ func main() {
 		cfg.Hooks.TimeoutMS = 55000
 	}
 	cfg.Hooks.TimeoutMS = 55000
-	engine := turn.NewWithRuntimeConfig(s, cfg, cfg.SystemPrompt)
+	engine, err := turn.OpenDurableEngineWithOptions(context.Background(), s, cfg, filepath.Join(dir, "gi.db.durable-turns.sqlite"), durable.Options{
+		Models: inference.DurableModel,
+		RequestOptions: func(context.Context, durable.ModelRef) (*goai.StreamOptions, error) {
+			return &goai.StreamOptions{APIKey: "fixture-only"}, nil
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 	defer engine.Close()
 	// Hold a real terminal-state hook before claim cleanup. Admission/SSE/store
 	// remain production paths; the file gate controls only hook completion.

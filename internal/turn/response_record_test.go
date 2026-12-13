@@ -23,7 +23,7 @@ func TestResponseRecordedWithUsageThinkingAndLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	inference.Init()
 	low, high := "low", "high"

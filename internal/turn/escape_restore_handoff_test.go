@@ -53,7 +53,7 @@ func TestEscapeRestoreDuringCleanupPreClaimHandoff(t *testing.T) {
 		<-releaseProvider
 		return nil, ctx.Err()
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	queuedID := ""
 	e.beforeLaunchClaimHook = func(_ context.Context, _, turnID string) {

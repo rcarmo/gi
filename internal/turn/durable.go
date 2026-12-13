@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcarmo/gi/internal/config"
@@ -28,6 +29,13 @@ func StatePaths(base string) (projection, journal string) {
 // OpenDurableEngine is the production constructor. It fails if the journal
 // cannot be opened, rather than routing a model turn through another engine.
 func OpenDurableEngine(ctx context.Context, s *store.Store, cfg config.RuntimeConfig, journal string) (*Engine, error) {
+	return OpenDurableEngineWithOptions(ctx, s, cfg, journal, durable.Options{Models: inference.DurableModel, RequestOptions: inference.DurableRequestOptions})
+}
+
+// OpenDurableEngineWithOptions is the durable constructor for callers that
+// provide their own local model catalogue and request credentials. It uses the
+// same production journal, extensions, tools and host adapters.
+func OpenDurableEngineWithOptions(ctx context.Context, s *store.Store, cfg config.RuntimeConfig, journal string, providerOptions durable.Options) (*Engine, error) {
 	registry := durable.NewRegistry()
 	fs := durabletools.LocalEnv(cfg.WorkspaceRoot)
 	for _, tool := range []durable.ToolRegistration{
@@ -67,9 +75,8 @@ func OpenDurableEngine(ctx context.Context, s *store.Store, cfg config.RuntimeCo
 	if err != nil {
 		return nil, errors.Join(err, sandbox.Close(context.WithoutCancel(ctx)))
 	}
-	engine, err := openDurableEngine(ctx, s, cfg, journal, durable.Options{
-		Registry: registry, Models: inference.DurableModel, RequestOptions: inference.DurableRequestOptions,
-	})
+	providerOptions.Registry = registry
+	engine, err := openDurableEngine(ctx, s, cfg, journal, providerOptions)
 	if err != nil {
 		return nil, errors.Join(err, sandbox.Close(context.WithoutCancel(ctx)))
 	}
@@ -78,11 +85,11 @@ func OpenDurableEngine(ctx context.Context, s *store.Store, cfg config.RuntimeCo
 }
 
 func openDurableEngine(ctx context.Context, s *store.Store, cfg config.RuntimeConfig, journal string, options durable.Options) (*Engine, error) {
-	e := newProjectionEngine(s, cfg, cfg.SystemPrompt, nil)
+	e := newProjectionEngine(s, cfg, cfg.SystemPrompt)
 	if options.Registry == nil {
 		options.Registry = durable.NewRegistry()
 	}
-	if err := options.Registry.Install(&durable.Extension{Name: "gi.hooks", ToolHooks: durable.ToolHooks{BeforeTool: e.beforeDurableTool}}); err != nil {
+	if err := options.Registry.Install(&durable.Extension{Name: "gi.hooks", ToolHooks: durable.ToolHooks{BeforeTool: e.beforeDurableTool}, CompactionHooks: durable.CompactionHooks{BeforeCompact: e.beforeDurableCompact}}); err != nil {
 		return nil, errors.Join(err, e.Close())
 	}
 	e.durableRegistry = options.Registry
@@ -162,6 +169,10 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 	if cfg.Compaction.KeepRecentTokens > 0 {
 		settings.CompactionOverrides.KeepRecentTokens = &cfg.Compaction.KeepRecentTokens
 	}
+	if run.turn.Metadata["operation"] == "manual_compaction" {
+		zero := 0
+		settings.CompactionOverrides.KeepRecentTokens = &zero
+	}
 	patch := durable.AgentPatch{Model: &model, ThinkingLevel: &thinking, Settings: &settings}
 	codemodeOff := r.engine.sessionCodemodeMode(ctx, run.sessionID) == "off"
 	if allowed, restricted := durableToolScope(run.turn.Metadata); restricted {
@@ -184,6 +195,11 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		return
 	}
 	if run.turn.Metadata["operation"] == "manual_compaction" {
+		sequence, compactErr := s.BeginCompaction(ctx, run.sessionID, run.turnID, map[string]any{"operation": "manual_compaction", "agent_id": run.agentID, "model": run.model})
+		if compactErr != nil {
+			finish(compactErr)
+			return
+		}
 		var instructions *string
 		if text, _ := run.turn.Metadata["custom_instructions"].(string); text != "" {
 			instructions = &text
@@ -192,13 +208,28 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		if compactErr == nil {
 			var task durable.TaskRecord
 			task, compactErr = r.engine.durable.WaitForTask(ctx, id)
-			if compactErr == nil && task.State.Status != "done" {
+			if compactErr == nil && task.State.Outcome != nil {
+				if task.State.Outcome.Status != "completed" {
+					compactErr = fmt.Errorf("compaction ended with outcome %s", task.State.Outcome.Status)
+				}
+			} else if compactErr == nil && task.State.Status != "done" {
 				compactErr = fmt.Errorf("compaction ended with status %s", task.State.Status)
 			}
+		}
+		outcome := "completed"
+		if compactErr != nil {
+			outcome = "failed"
+			if ctx.Err() != nil || isCancellationError(compactErr) {
+				outcome = "cancelled"
+			}
+		}
+		if _, finishErr := s.FinishCompaction(ctx, run.sessionID, run.turnID, sequence, outcome, "", map[string]any{"operation": "manual_compaction", "durable": true}); compactErr == nil {
+			compactErr = finishErr
 		}
 		if compactErr != nil {
 			finish(compactErr)
 		} else {
+			_, _ = r.engine.emitHook(context.WithoutCancel(ctx), HookRequest{Name: HookSessionCompact, SessionID: run.sessionID, TurnID: run.turnID, AgentID: run.agentID, Model: run.model, Payload: map[string]any{"operation": "manual_compaction"}})
 			r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, 0)
 		}
 		return
@@ -336,12 +367,12 @@ func (e *Engine) runDurableSidePrompt(ctx context.Context, sessionID, prompt, sy
 	change := durable.AgentChange{Model: ref, SystemPrompt: system, Tools: &tools, Extensions: &tools}
 	parent, err := e.durable.Session(ctx, sessionID, durable.AgentChange{Model: ref, Cwd: e.runtimeCfg.WorkspaceRoot, SystemPrompt: e.systemPrompt})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("side parent session: %w", err)
 	}
 	one := 1
 	view, err := parent.View(ctx, durable.ConversationWindow{Min: &one, Max: &one})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("side parent view: %w", err)
 	}
 	copy, err := view.Copy(durable.DefaultLimits())
 	if err != nil {
@@ -354,40 +385,59 @@ func (e *Engine) runDurableSidePrompt(ctx context.Context, sessionID, prompt, sy
 		side, err = parent.ForkWithInit(ctx, copy.Entries[len(copy.Entries)-1].ID, &change, nil)
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("side conversation: %w", err)
 	}
+	var emitted atomic.Bool
+	journalCtx := context.WithoutCancel(ctx)
 	if emit != nil {
-		stream, err := e.durable.WatchEvents(ctx, side.ID())
+		stream, err := e.durable.WatchEvents(journalCtx, side.ID())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("side event stream: %w", err)
 		}
 		defer stream.Stop()
 		if err := stream.Start(func(_ context.Context, events []durable.AgentEvent) error {
 			for _, event := range events {
 				for _, part := range event.Changes {
 					if part.Type == "text_delta" || part.Type == "thinking_delta" {
+						emitted.Store(true)
 						emit(part.Type, part.Delta)
 					}
 				}
 			}
 			return nil
 		}); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("side event start: %w", err)
 		}
 	}
-	submission, err := side.Submit(ctx, durable.Input{Content: prompt})
+	if emit != nil {
+		// Publish a start-level stream event before the request can block. This
+		// keeps streaming clients cancellable even when a provider's first
+		// partial commit is delayed until after its transport flushes.
+		emit("text_delta", "")
+	}
+	submission, err := side.Submit(journalCtx, durable.Input{Content: prompt})
 	if err != nil {
 		return nil, err
 	}
-	result, err := submission.Wait(ctx)
-	if err != nil {
-		if ctx.Err() != nil && !e.closing.Load() {
-			abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-			err = errors.Join(err, side.Abort(abortCtx))
-		}
-		return nil, err
+	type sideWait struct {
+		result durable.Settlement
+		err    error
 	}
+	waited := make(chan sideWait, 1)
+	go func() {
+		result, err := submission.Wait(journalCtx)
+		waited <- sideWait{result: result, err: err}
+	}()
+	var settled sideWait
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case settled = <-waited:
+	}
+	if settled.err != nil {
+		return nil, settled.err
+	}
+	result := settled.result
 	if result.Submission.Status != "done" || result.Message == nil {
 		return nil, fmt.Errorf("durable side prompt: %s", result.Record.Reason)
 	}
@@ -402,6 +452,9 @@ func (e *Engine) runDurableSidePrompt(ctx context.Context, sessionID, prompt, sy
 		if text.Len()+thinking.Len() > 512*1024 {
 			return nil, errors.New("side prompt output exceeds limit")
 		}
+	}
+	if emit != nil && !emitted.Load() && text.Len() > 0 {
+		emit("text_delta", text.String())
 	}
 	return &SidePromptResult{Status: "success", Result: text.String(), Thinking: thinking.String(), Model: model}, nil
 }

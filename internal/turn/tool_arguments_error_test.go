@@ -18,7 +18,7 @@ func TestInvalidToolArgumentsRejectBeforeCallHooksAndEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "s", "s", nil); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestInvalidToolArgumentsRejectBeforeCallHooksAndEffects(t *testing.T) {
 }
 
 func TestDirectToolDispatchRejectsArgumentsErrorBeforeLookup(t *testing.T) {
-	e := New(nil)
+	e := newLegacyTestEngine(nil)
 	_, err := e.runner("unused").executeToolWithImages(context.Background(), goai.ToolCall{Name: "not_registered", ArgumentsError: "bad JSON"}, "unused", "unused", nil, nil)
 	if err == nil || err.Error() != "Invalid tool arguments: bad JSON" {
 		t.Fatalf("marker ignored: %v", err)
@@ -87,7 +87,7 @@ func TestInvalidArgumentsSurviveDatabaseReopen(t *testing.T) {
 	if err := s.AddMessage(ctx, "call-row", "s", "assistant", "", map[string]any{"kind": "tool_calls", "tool_calls": []any{map[string]any{"id": call.ID, "name": call.Name, "arguments": call.Arguments, "argumentsError": call.ArgumentsError}}}); err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	if err := e.runner("s").rejectInvalidToolArguments(ctx, s, "s", "t", "agent", 1, &goai.Context{}, call); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestInvalidArgumentsSurviveDatabaseReopen(t *testing.T) {
 }
 
 func TestNestedInvalidArgumentsRejectBeforeHooksAndEffects(t *testing.T) {
-	e := New(nil)
+	e := newLegacyTestEngine(nil)
 	hooks, effects := 0, 0
 	for _, name := range []string{HookToolCall, HookApproveTool, HookToolResult} {
 		if _, err := e.RegisterHook(name, "invalid-nested", func(context.Context, HookRequest) (HookResponse, error) { hooks++; return HookResponse{}, nil }); err != nil {
@@ -146,7 +146,7 @@ func TestMixedAndHookModifiedInvalidCalls(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			if _, err := s.CreateSession(ctx, "s", "s", nil); err != nil {
 				t.Fatal(err)
@@ -223,7 +223,7 @@ func TestMixedAndHookModifiedInvalidCalls(t *testing.T) {
 func TestNestedHookModifiedArgumentsError(t *testing.T) {
 	for _, phase := range []string{HookToolCall, HookApproveTool} {
 		t.Run(phase, func(t *testing.T) {
-			e := New(nil)
+			e := newLegacyTestEngine(nil)
 			effects := 0
 			if _, err := e.RegisterHook(phase, "mark", func(_ context.Context, r HookRequest) (HookResponse, error) {
 				c := *r.ToolCall
@@ -246,7 +246,7 @@ func TestNestedHookModifiedArgumentsError(t *testing.T) {
 func TestHookNilArgumentsNormalizeToObject(t *testing.T) {
 	for _, phase := range []string{HookToolCall, HookApproveTool} {
 		t.Run(phase, func(t *testing.T) {
-			e := New(nil)
+			e := newLegacyTestEngine(nil)
 			effects := 0
 			if _, err := e.RegisterHook(phase, "empty", func(_ context.Context, r HookRequest) (HookResponse, error) {
 				c := *r.ToolCall

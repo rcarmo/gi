@@ -63,7 +63,7 @@ func testCancelRestoreBoundary(t *testing.T, withSteering bool) {
 		<-release // model/tool teardown may take time after cancellation
 		return nil, ctx.Err()
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	active, err := e.SubmitPrompt(ctx, RunInput{SessionID: sid, Prompt: "held request", Model: "mock-tool"})
 	if err != nil {

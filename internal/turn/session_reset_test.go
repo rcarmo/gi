@@ -18,7 +18,7 @@ func TestBusyResetWaitsForCompleteToolBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	const sid, tid = "reset-session", "reset-turn"
 	if _, err := s.CreateSession(ctx, sid, "s", nil); err != nil {
@@ -76,7 +76,7 @@ func TestFinalAnswerResetRetainsAnswerButResetsProviderHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "s", "s", nil); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestFinalCheckpointDrainsConsecutiveEmptyResets(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "s", "s", nil); err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestStaleClaimResetAppliesWithoutReplayingInterruptedTool(t *testing.T) {
 	if queued, err := s.RequestContextReset(ctx, "s", ""); err != nil || !queued {
 		t.Fatalf("reset %t %v", queued, err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	claim := store.ActiveTurnClaim{SessionID: "s", TurnID: "t", ClaimToken: "old-claim", Status: "running", Phase: "waiting_on_tools"}
 	if err := e.recoverInterruptedTurn(ctx, claim); err != nil {
@@ -195,7 +195,7 @@ func TestAlreadyDequeuedSteeringStaysBeforeResetHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "s", "s", nil); err != nil {
 		t.Fatal(err)

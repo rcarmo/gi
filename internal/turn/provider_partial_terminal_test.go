@@ -25,7 +25,7 @@ func TestProviderPartialEmptyTerminalPreservesCommittedPrefixOnReopen(t *testing
 				t.Fatal(err)
 			}
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			if _, err = s.CreateSession(ctx, "A", "A", nil); err != nil {
 				t.Fatal(err)

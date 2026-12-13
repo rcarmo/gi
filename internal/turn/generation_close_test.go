@@ -28,7 +28,7 @@ func TestGenerationCloseJoinsThenResumesWithoutLifecycleReplay(t *testing.T) {
 			entered, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
-			e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/before-close"}, "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/before-close"}, "")
 			defer e.Close()
 			defer unblock()
 			var requests, starts, ends atomic.Int32
@@ -133,7 +133,7 @@ func TestGenerationCloseJoinsThenResumesWithoutLifecycleReplay(t *testing.T) {
 			if err = s.AdmitTurnEffect(stale, "A", run.TurnID, "running", "inference.started", map[string]any{"request_id": "stale"}); err == nil {
 				t.Fatal("cancelled host retained writer")
 			}
-			observer := New(s)
+			observer := newLegacyTestEngine(s)
 			if err = observer.ResumeInterruptedWork(ctx); err != nil && !errors.Is(err, store.ErrQueueConflict) {
 				t.Fatal(err)
 			}
@@ -203,7 +203,7 @@ func TestGenerationCloseJoinsThenResumesWithoutLifecycleReplay(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			resumed := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/after-close"}, "")
+			resumed := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/after-close"}, "")
 			defer resumed.Close()
 			if requests.Load() != wantRequests {
 				t.Fatal("constructor dispatched checkpoint")

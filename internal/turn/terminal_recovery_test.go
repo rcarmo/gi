@@ -88,7 +88,7 @@ func TestStagedTerminalRecoverySkipsSetupAndDispatch(t *testing.T) {
 	for _, abort := range []bool{false, true} {
 		t.Run(fmt.Sprint(abort), func(t *testing.T) {
 			s := openChildJoinStore(t)
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			stageRecoveryTurn(t, s)
 			claim := staleRecoveryClaim(t, s)
@@ -115,7 +115,7 @@ func TestStagedTerminalRecoveryRefusesLiveOrRefreshedOwner(t *testing.T) {
 	for _, live := range []bool{false, true} {
 		t.Run(fmt.Sprint(live), func(t *testing.T) {
 			s := openChildJoinStore(t)
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			stageRecoveryTurn(t, s)
 			claim := staleRecoveryClaim(t, s)
@@ -202,14 +202,14 @@ func TestStagedTerminalRecoveryAfterKilledProcess(t *testing.T) {
 		calls.Add(1)
 		return nil, fmt.Errorf("unexpected replay")
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	assertRecoveredTerminal(t, s, &calls, "failed")
 }
 
 func TestStagedTerminalRecoveryRetainsUnjoinedForeignChild(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	stageRecoveryTurn(t, s, func() {
@@ -268,7 +268,7 @@ func BenchmarkTerminalRecoveryClassification(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	b.Cleanup(func() { _ = e.Close(); _ = s.Close() })
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "probe", "probe", nil); err != nil {

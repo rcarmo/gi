@@ -9,7 +9,7 @@ import (
 func TestToolOutputReporterPersistsBeforeNotificationAndFlushesFinal(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 
 	ctx := context.Background()
@@ -54,7 +54,7 @@ func TestToolOutputReporterPersistsBeforeNotificationAndFlushesFinal(t *testing.
 func TestToolOutputProgressCoalescesAndJoinsFinalReplacement(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "a", "a", nil); err != nil {

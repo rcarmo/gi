@@ -18,7 +18,7 @@ func TestProviderRetryClosePreservesAbortAndReportsPersistenceFailure(t *testing
 			s := openTestStore(t)
 			defer s.Close()
 			delay, retries := 60000, 1
-			e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/provider", Retry: config.ProviderRetrySettings{BaseDelayMS: &delay, MaxRetries: &retries}}, "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/provider", Retry: config.ProviderRetrySettings{BaseDelayMS: &delay, MaxRetries: &retries}}, "")
 			defer e.Close()
 			var ends atomic.Int32
 			withStreamWithToolsHookStub(t, func(context.Context, string, *goai.Context, func(map[string]any), *inference.StreamHooks) (*inference.StreamResult, error) {

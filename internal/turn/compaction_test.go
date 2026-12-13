@@ -28,7 +28,7 @@ func TestAutomaticCompactionNativeLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			e.runtimeCfg.Compaction = config.CompactionSettings{Enabled: true, ThresholdTokens: 20, KeepRecentTokens: 20}
 			entered := make(chan string, 1)
@@ -151,7 +151,7 @@ func TestProviderEntryRejectsCancelledClaim(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	s.CreateSession(ctx, "A", "A", nil)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	s.CreateTurn(ctx, "run", "A", "prompt", nil)
 	s.ClaimSessionActiveTurn(ctx, "A", "run", "runner", "run")

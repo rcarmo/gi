@@ -14,7 +14,7 @@ import (
 func TestMessageRetrievalNativeToolPhaseQuotesDataAndKeepsRuntimeScope(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	for _, sid := range []string{"retrieval-A", "retrieval-B"} {
 		if _, err := s.CreateSession(ctx, sid, sid, nil); err != nil {

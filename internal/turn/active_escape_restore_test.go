@@ -27,7 +27,7 @@ func TestActiveEscapeRestoreWhileCompletionPending(t *testing.T) {
 	withStreamWithToolsStub(t, func(context.Context, string, *goai.Context, func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "answer"}}}}, nil
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	entered, release := make(chan struct{}), make(chan struct{})
 	defer func() {
@@ -128,7 +128,7 @@ func TestActiveEscapeRestoreFencesAndCancelsBeforeCleanup(t *testing.T) {
 				<-release
 				return nil, ctx.Err()
 			})
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			active, err := e.SubmitPrompt(ctx, RunInput{SessionID: sid, Prompt: "held", Model: "mock-tool"})
 			if err != nil {

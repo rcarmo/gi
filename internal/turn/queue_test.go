@@ -12,7 +12,7 @@ func TestQueueCancelledBeforeLaunchClaimCannotRun(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "launch-cancel", "Queue", nil); err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestExplicitQueueDoesNotSteerActiveTurn(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	session, err := s.CreateSession(ctx, "queue-origin", "Queue", map[string]any{"status": "running", "active_turn_id": "active", "model": "bootstrap"})
 	if err != nil {

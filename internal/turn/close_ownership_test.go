@@ -15,7 +15,7 @@ func TestCloseDoesNotAbortAnotherEngineSharedSessionHost(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "shared", "shared", nil); err != nil {
 		t.Fatal(err)
 	}
-	first, owner := New(s), New(s)
+	first, owner := newLegacyTestEngine(s), newLegacyTestEngine(s)
 	defer first.Close()
 	defer owner.Close()
 	// A previous lookup registers the shared coordinator with this engine, but

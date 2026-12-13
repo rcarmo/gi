@@ -32,7 +32,7 @@ func sections(pairs ...string) []prompt.Section {
 // compacted-away anchor folds it into the leading prompt.
 func TestPromptSectionPlacementLikePi(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "sec", "Sections", map[string]any{}); err != nil {
@@ -91,7 +91,7 @@ func TestPromptSectionPlacementLikePi(t *testing.T) {
 // bring their snippets and guidelines (codemode's only while declared).
 func TestPromptSectionsFollowDeclaredTools(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	text := prompt.Render(e.promptSections([]goai.Tool{{Name: "read"}, {Name: "edit"}, {Name: "shell"}}))
 	for _, want := range []string{
@@ -124,7 +124,7 @@ func TestPromptSectionsFollowDeclaredTools(t *testing.T) {
 
 func TestPromptGuidesScriptAndFailureDiagnosis(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	text := prompt.Render(e.promptSections([]goai.Tool{{Name: "script"}, {Name: "read"}}))
 	for _, want := range []string{"gi.listDir", "gi.listTurnEvents", "console.log", "Await bridge calls in QuickJS", "not OS filesystem paths", "inference.failed/turn.failure_marked", "not claim a runtime fix", "vfs://reference/scoped-models.md", "vfs://reference/tui-selectors.md", "ordered shortlist for model cycling"} {

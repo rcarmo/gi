@@ -42,7 +42,7 @@ func TestNativeDirectReplySteeringPreservesVisibleAssistant(t *testing.T) {
 			return nil, context.Canceled
 		}
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	turn, err := e.SubmitPrompt(ctx, RunInput{SessionID: sessionID, Prompt: "first request", Model: "mock-tool"})
 	if err != nil {
@@ -119,7 +119,7 @@ func TestNativeDirectReplySteeringFailsClosedOnAssistantWrite(t *testing.T) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "answer not stored"}}}}, nil
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	turn, err := e.SubmitPrompt(ctx, RunInput{SessionID: sessionID, Prompt: "first request", Model: "mock-tool"})
 	if err != nil {

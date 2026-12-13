@@ -14,7 +14,7 @@ import (
 
 func TestHookTimeoutDetachesInputAndCloseJoinsHost(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	e.runtimeCfg.Hooks.TimeoutMS = 10
 	release := make(chan struct{})
 	var once sync.Once
@@ -58,7 +58,7 @@ func TestHookTimeoutDetachesInputAndCloseJoinsHost(t *testing.T) {
 }
 func TestHookResponseIsDetachedAndBudgetRespectsLongerParent(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer s.Close()
 	defer e.Close()
 	e.runtimeCfg.Hooks.TimeoutMS = 100
@@ -86,7 +86,7 @@ func TestHookResponseIsDetachedAndBudgetRespectsLongerParent(t *testing.T) {
 }
 func TestHookRejectsCapabilitiesAndCyclesWithoutEnteringHandler(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer s.Close()
 	defer e.Close()
 	cyclic := map[string]any{}
@@ -101,7 +101,7 @@ func TestHookRejectsCapabilitiesAndCyclesWithoutEnteringHandler(t *testing.T) {
 }
 func TestHookHostJoinsBeforeTurnTerminalAndClaimRelease(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	e.runtimeCfg.Hooks.TimeoutMS = 10
 	e.runtimeCfg.Hooks.OnTimeout = "continue"
@@ -160,7 +160,7 @@ func TestHookHostJoinsBeforeTurnTerminalAndClaimRelease(t *testing.T) {
 
 func TestHookTurnSealFencesFirstLateInvocation(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer s.Close()
 	defer e.Close()
 	e.joinTurnHooks("finished", true)

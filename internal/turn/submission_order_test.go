@@ -11,7 +11,7 @@ import (
 func TestLaunchedTurnWaitsForSubmissionEvent(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "submission-order", "Order", map[string]any{"model": "bootstrap"})

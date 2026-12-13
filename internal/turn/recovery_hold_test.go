@@ -50,7 +50,7 @@ func TestStartupRecoveryHoldsInterruptedTurns(t *testing.T) {
 	stale("s_compact", "t_compact", "compacting", true)
 	stale("s_setup", "t_setup", "setup", false)
 
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	for _, id := range []string{"t_inference", "t_compact"} {
 		rec, err := s.GetTurn(ctx, id)

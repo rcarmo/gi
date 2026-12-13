@@ -10,7 +10,6 @@ import (
 
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/store"
-	"github.com/rcarmo/gi/internal/turn"
 )
 
 func TestSettingsCompactionPolicyPersistenceAndGuards(t *testing.T) {
@@ -24,7 +23,7 @@ func TestSettingsCompactionPolicyPersistenceAndGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st, turn.NewWithRuntimeConfig(st, cfg, "test-model"), cfg)
+	srv := New(st, openWebDurableFixture(t, st, cfg), cfg)
 	call := func(method, body, origin, ct string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/settings/compaction", bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", ct)

@@ -9,7 +9,7 @@ import (
 func TestTerminalSSEPreservesTurnIdentity(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "sse-identity", "identity", map[string]any{"model": "test-model"})

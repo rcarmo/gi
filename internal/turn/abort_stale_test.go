@@ -18,7 +18,7 @@ import (
 func TestAbortStaleActiveTurn(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 
 	sess, err := s.CreateSession(ctx, "session_abort_stale", "Abort", map[string]any{"status": "running"})
@@ -82,7 +82,7 @@ func TestClosePreservesLiveGenerationCheckpoint(t *testing.T) {
 		<-ctx.Done() // a long request that only ends when cancelled
 		return nil, ctx.Err()
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	sess, err := s.CreateSession(ctx, "session_close_live", "Close", map[string]any{"status": "idle"})
 	if err != nil {
 		t.Fatal(err)

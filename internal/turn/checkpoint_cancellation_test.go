@@ -23,7 +23,7 @@ func TestCheckpointCancellationDoesNotDispatchAndRecoversPartialCleanup(t *testi
 			if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
 				t.Fatal(err)
 			}
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			entered := make(chan struct{}, 2)
 			var models, toolsRun, starts, ends atomic.Int32
@@ -75,7 +75,7 @@ func TestCheckpointCancellationDoesNotDispatchAndRecoversPartialCleanup(t *testi
 			if err = e.Close(); err != nil {
 				t.Fatal(err)
 			}
-			cancelEngine := New(s) // No tool registration or runtime-ready call.
+			cancelEngine := newLegacyTestEngine(s) // No tool registration or runtime-ready call.
 			defer cancelEngine.Close()
 			childEnding, releaseChildEnd := make(chan struct{}), make(chan struct{})
 			var releaseOnce sync.Once

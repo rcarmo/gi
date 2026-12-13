@@ -63,7 +63,7 @@ func TestNativeSteeringDuringAutomaticCompaction(t *testing.T) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "answer"}}}}, nil
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	e.runtimeCfg.Compaction = config.CompactionSettings{Enabled: true, ThresholdTokens: 20, KeepRecentTokens: 20}
 	var compactionCalls atomic.Int32

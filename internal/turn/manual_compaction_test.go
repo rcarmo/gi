@@ -17,7 +17,7 @@ func TestManualCompactionIdleTokenNoProviderAndCancel(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s := openTestStore(t)
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			ctx := context.Background()
 			s.CreateSession(ctx, "A", "A", nil)
@@ -109,7 +109,7 @@ func TestManualCompactionRecoveryDoesNotReplay(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	s.CreateSession(ctx, "A", "A", nil)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	s.AddMessage(ctx, "one", "A", "user", "one", nil)
 	s.AddMessage(ctx, "two", "A", "assistant", "two", nil)
@@ -139,7 +139,7 @@ func TestManualCompactionRecoveryDoesNotReplay(t *testing.T) {
 func TestManualCompactionStateNothingToCompact(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	e.runtimeCfg.Compaction.KeepRecentTokens = 20000
 	ctx := context.Background()

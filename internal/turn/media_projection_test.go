@@ -23,7 +23,7 @@ func TestUserMessageWithProviderSafeMediaProjectsImageBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create media: %v", err)
 	}
-	runner := &sessionRunner{store: s, engine: New(s)}
+	runner := &sessionRunner{store: s, engine: newLegacyTestEngine(s)}
 	msg := runner.userMessageWithProviderSafeMedia(ctx, "session_projection", "describe", map[string]any{"media": []any{map[string]any{"id": store.MediaRefID(media.ID)}}})
 	if len(msg.Content) != 2 {
 		t.Fatalf("expected text+image blocks, got %#v", msg.Content)
@@ -50,7 +50,7 @@ func TestUserMessageWithProviderSafeMediaFallsBackForUnsupportedMedia(t *testing
 	if err != nil {
 		t.Fatalf("create media: %v", err)
 	}
-	runner := &sessionRunner{store: s, engine: New(s)}
+	runner := &sessionRunner{store: s, engine: newLegacyTestEngine(s)}
 	msg := runner.userMessageWithProviderSafeMedia(ctx, "session_projection_fallback", "describe", map[string]any{"media": []string{store.MediaRefID(media.ID)}})
 	if len(msg.Content) != 1 || msg.Content[0].Type != "text" {
 		t.Fatalf("expected text fallback only, got %#v", msg.Content)

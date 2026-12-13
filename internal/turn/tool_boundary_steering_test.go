@@ -16,7 +16,7 @@ func TestToolBoundarySteeringCompletesCurrentBatch(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	const sessionID, turnID, queueID = "tool-boundary", "active", "queued"
 	if _, err := s.CreateSession(ctx, sessionID, sessionID, nil); err != nil {
@@ -87,7 +87,7 @@ func TestToolBoundarySteeringAfterHookResultCompletesBatch(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	const sessionID, turnID, queueID = "hook-boundary", "active-hook", "queued-hook"
 	if _, err := s.CreateSession(ctx, sessionID, sessionID, nil); err != nil {

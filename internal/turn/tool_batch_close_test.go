@@ -31,7 +31,7 @@ func TestToolBatchCloseJoinsThenResumesWithoutLifecycleReplay(t *testing.T) {
 			retained := make(chan tools.ToolRuntime, 1)
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
-			e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
 			defer e.Close()
 			defer unblock()
 			var requests, starts, ends, executions, resultHooks atomic.Int32
@@ -209,7 +209,7 @@ func TestToolBatchCloseJoinsThenResumesWithoutLifecycleReplay(t *testing.T) {
 					t.Fatal("escaped recorder mutated joined checkpoint")
 				}
 			}
-			resumed := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
+			resumed := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
 			defer resumed.Close()
 			registerHooks(resumed)
 			tool.ReplaySafe = mode == "replay" // Both registrations must permit replay.

@@ -13,6 +13,43 @@ import (
 
 // beforeDurableTool runs Gi's configured approval hooks before the durable
 // scheduler records the tool intent. Denied or invalid calls never execute.
+func (e *Engine) beforeDurableCompact(ctx context.Context, input durable.BeforeCompactInput, api *durable.HookAPI) (*durable.CompactionDecision, error) {
+	sessionID, err := turnruntime.HostSession(ctx, api)
+	if err != nil {
+		return nil, err
+	}
+	turnID, _, err := e.store.GetSessionActiveTurn(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	turn, err := e.store.GetTurn(ctx, turnID)
+	if err != nil {
+		return nil, err
+	}
+	agent, err := e.store.RequireSessionIdentityRuntime(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	model, _ := turn.Metadata["model"].(string)
+	messages := make([]goai.Message, 0, len(input.Messages))
+	for _, receipt := range input.Messages {
+		messages = append(messages, goai.Message{Role: receipt.Role, Content: receipt.Content, Timestamp: receipt.Timestamp})
+	}
+	payload := map[string]any{"reason": input.Reason, "first_kept_entry": durableEntryString(input.FirstKept), "entries": len(input.Entries)}
+	if input.Instructions != nil {
+		payload["instructions"] = *input.Instructions
+	}
+	resp, err := e.emitHook(ctx, HookRequest{Name: HookSessionBeforeCompact, SessionID: sessionID, TurnID: turnID, AgentID: agent.AgentID, Model: model, Payload: payload, Messages: messages})
+	if err != nil {
+		return nil, err
+	}
+	decision := &durable.CompactionDecision{Decline: resp.Cancel || resp.Block}
+	if summary, ok := resp.Payload["summary"].(string); ok {
+		decision.Summary = &summary
+	}
+	return decision, nil
+}
+
 func (e *Engine) beforeDurableTool(ctx context.Context, call goai.ToolCall, api *durable.HookAPI) (*durable.BeforeToolResult, error) {
 	sessionID, err := turnruntime.HostSession(ctx, api)
 	if err != nil {

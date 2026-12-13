@@ -50,7 +50,7 @@ func TestProductionProviderReplayAfterReopenAndFork(t *testing.T) {
 					end.StopReason = goai.StopReasonStop
 					return &inference.StreamResult{Message: &end, Text: "after tool"}, nil
 				}
-				e := New(s)
+				e := newLegacyTestEngine(s)
 				run, err := e.SubmitPrompt(ctx, RunInput{SessionID: "source", Prompt: "first", Model: model})
 				if err != nil {
 					t.Fatal(err)
@@ -117,7 +117,7 @@ func TestProductionProviderReplayAfterReopenAndFork(t *testing.T) {
 					end.StopReason = goai.StopReasonStop
 					return &inference.StreamResult{Message: &end, Text: "next answer"}, nil
 				}
-				e = New(s)
+				e = newLegacyTestEngine(s)
 				defer e.Close()
 				for _, id := range []string{"source", "fork"} {
 					next, err := e.SubmitPrompt(ctx, RunInput{SessionID: id, Prompt: "next", Model: model})

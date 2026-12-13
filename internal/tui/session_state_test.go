@@ -14,7 +14,6 @@ import (
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/store"
 	"github.com/rcarmo/gi/internal/topics"
-	"github.com/rcarmo/gi/internal/turn"
 )
 
 func collectElementTexts(element *gotui.Element) []string {
@@ -46,8 +45,9 @@ func sessionTestChat(t *testing.T) *chatTUI {
 			t.Fatal(err)
 		}
 	}
-	e := turn.New(s)
-	c := &chatTUI{store: s, engine: e, cfg: config.RuntimeConfig{DefaultModel: "bootstrap", FullscreenCopyOnSelect: true}, draftLineIndex: -1}
+	cfg := config.RuntimeConfig{DefaultModel: "bootstrap", FullscreenCopyOnSelect: true}
+	e := openFixtureDurableEngine(t, s, cfg, "")
+	c := &chatTUI{store: s, engine: e, cfg: cfg, draftLineIndex: -1}
 	c.ensureInput()
 	c.bindSession("A")
 	t.Cleanup(func() { c.stopSessionSubscription(); e.Close(); s.Close() })

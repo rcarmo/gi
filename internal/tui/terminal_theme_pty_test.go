@@ -8,7 +8,6 @@ import (
 
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/store"
-	"github.com/rcarmo/gi/internal/turn"
 )
 
 // This entrypoint is only in a test binary, not a shipped diagnostic command.
@@ -31,7 +30,7 @@ func TestTerminalThemePTYFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	engine := turn.NewWithRuntimeConfig(s, cfg, cfg.SystemPrompt)
+	engine := openFixtureDurableEngine(t, s, cfg, cfg.SystemPrompt)
 	defer engine.Close()
 	if err := runWithEngineMode(s, engine, cfg, false); err != nil {
 		t.Fatal(err)

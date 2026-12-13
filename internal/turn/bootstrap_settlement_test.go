@@ -18,7 +18,7 @@ func TestBootstrapTerminalJoinsChildBeforeParentAndQueue(t *testing.T) {
 	for _, outcome := range []string{"completed", "failed", "cancelled"} {
 		t.Run(outcome, func(t *testing.T) {
 			s := openChildJoinStore(t)
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			ctx := context.Background()
 			for _, name := range []string{"parent", "child"} {
 				if _, err := s.CreateSession(ctx, name, name, nil); err != nil {
@@ -153,7 +153,7 @@ func TestBootstrapTerminalJoinsChildBeforeParentAndQueue(t *testing.T) {
 // shell path and the common settlement path for equivalent profiling runs.
 func TestBootstrapResponseCompletesOnce(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{WorkspaceRoot: t.TempDir(), DefaultModel: "bootstrap"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{WorkspaceRoot: t.TempDir(), DefaultModel: "bootstrap"}, "")
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {

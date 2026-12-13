@@ -35,7 +35,7 @@ func TestProviderInterruptionProcessHelper(t *testing.T) {
 	if _, err = s.CreateSession(context.Background(), "interrupted", "interrupted", nil); err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(s, config.Load(filepath.Dir(path)), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(filepath.Dir(path)), "")
 	defer e.Close()
 	if err = e.RegisterTool(tools.RegisteredTool{Name: "must-not-run", Description: "old definition", Parameters: json.RawMessage(`{"type":"object"}`), Executor: func(context.Context, tools.ToolRuntime, goai.ToolCall) (string, error) {
 		t.Error("partial tool prefix executed")
@@ -178,7 +178,7 @@ func TestProviderInterruptionSurvivesKilledOwnerWithFreshRequest(t *testing.T) {
 				}
 				return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "fresh completed response"}}, Usage: &goai.Usage{Input: 11, Output: 3}}}, nil
 			})
-			e := NewWithRuntimeConfig(s, config.Load(root), "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 			defer e.Close()
 			if err = e.RegisterTool(tools.RegisteredTool{Name: "must-not-run", Description: "current safe definition", Parameters: json.RawMessage(`{"type":"object"}`), ReplaySafe: true, Executor: func(context.Context, tools.ToolRuntime, goai.ToolCall) (string, error) {
 				toolsRun.Add(1)
@@ -267,7 +267,7 @@ func TestProviderInterruptionObserverCannotStealLiveHost(t *testing.T) {
 		<-release
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "live owner completed"}}, Usage: &goai.Usage{Input: 1}}}, nil
 	})
-	owner := New(s)
+	owner := newLegacyTestEngine(s)
 	defer owner.Close()
 	defer unblock()
 	run, err := owner.SubmitPrompt(ctx, RunInput{SessionID: "A", Prompt: "live owner", Model: "mock-stream"})
@@ -286,7 +286,7 @@ func TestProviderInterruptionObserverCannotStealLiveHost(t *testing.T) {
 	if _, err = s.DB().Exec(`update session_active_turns set updated_at='2000-01-01T00:00:00Z' where session_id='A'`); err != nil {
 		t.Fatal(err)
 	}
-	observer := New(s)
+	observer := newLegacyTestEngine(s)
 	defer func() { unblock(); observer.Close() }()
 	err = observer.ResumeInterruptedWork(ctx)
 	if err != nil && !errors.Is(err, store.ErrQueueConflict) {

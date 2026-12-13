@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 
+	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/inference"
 	"github.com/rcarmo/gi/internal/store"
 )
@@ -83,4 +84,22 @@ func runLegacyFixtureTurn(r *sessionRunner, ctx context.Context, s *store.Store,
 		return
 	}
 	r.runShellTurn(ctx, s, run)
+}
+
+func installLegacyTestRuntime(e *Engine) *Engine {
+	fixture := newLegacyFixtureRuntime()
+	e.fixtureResume = fixture.resumeTurn
+	e.fixtureRun = fixture.runTurn
+	e.fixtureRecover = fixture.recover
+	e.fixtureSidePrompt = fixture.sidePrompt
+	return e
+}
+
+func newLegacyTestEngine(s *store.Store) *Engine {
+	cfg := config.RuntimeConfig{DefaultModel: "bootstrap", Agents: config.AgentsConfig{List: []config.AgentConfig{{ID: "agent", Default: true, Model: "bootstrap"}}}, Session: config.SessionConfig{Dimensions: []string{"chat"}}}
+	return newProjectionEngine(s, cfg, "", func(e *Engine) { installLegacyTestRuntime(e) })
+}
+
+func newLegacyTestEngineWithRuntimeConfig(s *store.Store, cfg config.RuntimeConfig, systemPrompt string) *Engine {
+	return newProjectionEngine(s, cfg, systemPrompt, func(e *Engine) { installLegacyTestRuntime(e) })
 }

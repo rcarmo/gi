@@ -19,7 +19,7 @@ func TestQueueSteerNativeCheckpointKeepsMediaAndAtMostOnce(t *testing.T) {
 	if _, err = s.CreateSession(ctx, "A", "A", nil); err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
 	media, err := s.CreateMedia(ctx, "A", "image.png", "image/png", png, nil)

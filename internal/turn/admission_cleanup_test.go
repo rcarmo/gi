@@ -20,7 +20,7 @@ func TestPromptAfterDisplayIdleGetsDistinctTurnBeforeCleanup(t *testing.T) {
 	}
 	cfg := config.RuntimeConfig{WorkspaceRoot: t.TempDir(), DefaultModel: "test-model"}
 	cfg.Hooks.TimeoutMS = 15000
-	e := NewWithRuntimeConfig(s, cfg, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, cfg, "")
 	defer e.Close()
 	reached, release := make(chan struct{}), make(chan struct{})
 	var once, unblock sync.Once
@@ -112,7 +112,7 @@ func TestTerminalClaimAdmissionsRemainFIFOAndDoNotSteer(t *testing.T) {
 				}
 				s.CreateTurnWithStatus(ctx, "old", "A", status, "old", metadata)
 				s.ClaimSessionActiveTurn(ctx, "A", "old", "test", "old")
-				e := New(s)
+				e := newLegacyTestEngine(s)
 				defer e.Close()
 				runner := e.runner("A")
 				old := &runningTurn{turnID: "old"}
@@ -161,7 +161,7 @@ func TestLaunchConflictWithTerminalClaimRetainsDistinctAdmission(t *testing.T) {
 	ctx := context.Background()
 	s.CreateSession(ctx, "A", "A", map[string]any{"status": "idle", "model": "test-model"})
 	s.CreateTurnWithStatus(ctx, "exhausted", "A", "completed", "old", map[string]any{"model": "test-model"})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	var once sync.Once
 	e.beforeLaunchClaimHook = func(ctx context.Context, sid, tid string) {

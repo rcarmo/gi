@@ -19,7 +19,7 @@ func TestLaunchTurnLockedSurvivesCanceledCallerContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	runner := engine.runner("session_launch_ctx")
 	cancelCtx, cancel := context.WithCancel(ctx)
@@ -74,7 +74,7 @@ func TestConvertLaunchConflictToSteeringSurvivesCanceledCallerContext(t *testing
 	if err := s.TouchSessionState(ctx, "session_claim_conflict_ctx", map[string]any{"active_turn_id": activeTurn.ID, "status": "running"}); err != nil {
 		t.Fatalf("touch session state: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	res, steered, err := engine.convertLaunchConflictToSteering(cancelCtx, queuedTurn.ID, RunInput{SessionID: "session_claim_conflict_ctx", Prompt: "steer me", Model: "bootstrap"})
@@ -129,7 +129,7 @@ func TestConvertLaunchConflictToSteeringPreservesSuccessWhenTransientTurnCleanup
 	`); err != nil {
 		t.Fatalf("create delete-failure trigger: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	res, steered, err := engine.convertLaunchConflictToSteering(ctx, queuedTurn.ID, RunInput{SessionID: "session_claim_conflict_cleanup", Prompt: "steer me", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("expected steering fallback success despite transient cleanup failure, got %v", err)

@@ -17,7 +17,7 @@ func TestContextCheckpointEligibilityRejectsHookToolAndMediaAmbiguity(t *testing
 			t.Fatal(err)
 		}
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	r := e.runner("A")
 	snapshot, err := s.ContextSnapshot(ctx, "A")

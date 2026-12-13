@@ -9,7 +9,6 @@ import (
 
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/store"
-	"github.com/rcarmo/gi/internal/turn"
 )
 
 func TestSettingsGeneralUploadLimit(t *testing.T) {
@@ -20,7 +19,7 @@ func TestSettingsGeneralUploadLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st, turn.NewWithRuntimeConfig(st, cfg, "test-model"), cfg)
+	srv := New(st, openWebDurableFixture(t, st, cfg), cfg)
 	call := func(method, body string) (int, int) {
 		req := httptest.NewRequest(method, "/api/settings/general", bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")

@@ -13,7 +13,7 @@ import (
 // output, then "Command exited with code N", as an error result.
 func TestShellFailureResultKeepsOutput(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	ctx := context.Background()
 	seen := make(chan string, 1)

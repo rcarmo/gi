@@ -19,7 +19,7 @@ func TestProviderRetryCloseAfterWakeJoinsActualHookBeforeRequeue(t *testing.T) {
 	defer s.Close()
 	delay, retries := 20, 1
 	cfg := config.RuntimeConfig{DefaultModel: "test/provider", Retry: config.ProviderRetrySettings{BaseDelayMS: &delay, MaxRetries: &retries}}
-	e := NewWithRuntimeConfig(s, cfg, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, cfg, "")
 	release, entered, cancelled := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	defer func() { once.Do(func() { close(release) }); _ = e.Close() }()
@@ -79,7 +79,7 @@ func TestProviderRetryCloseAfterWakeJoinsActualHookBeforeRequeue(t *testing.T) {
 	}
 	// Another engine sharing the Store must not mistake this live reservation
 	// for a crash, nor abort it when that other engine closes.
-	observer := NewWithRuntimeConfig(s, cfg, "")
+	observer := newLegacyTestEngineWithRuntimeConfig(s, cfg, "")
 	if err = observer.ResumeInterruptedWork(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestProviderRetryCloseAfterWakeJoinsActualHookBeforeRequeue(t *testing.T) {
 	if err != nil || row.Status != "queued" || row.Phase != store.ClosedProviderRetryReadyPhase {
 		t.Fatal(row, err)
 	}
-	next := NewWithRuntimeConfig(s, cfg, "")
+	next := newLegacyTestEngineWithRuntimeConfig(s, cfg, "")
 	defer next.Close()
 	if _, err = next.RegisterHook(HookAgentEnd, "end", func(context.Context, HookRequest) (HookResponse, error) { ends.Add(1); return HookResponse{}, nil }); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,6 @@ import (
 
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/store"
-	"github.com/rcarmo/gi/internal/turn"
 )
 
 func TestSessionModelCommandsAreValidatedLocalAndDoNotCreateTurns(t *testing.T) {
@@ -22,7 +21,7 @@ func TestSessionModelCommandsAreValidatedLocalAndDoNotCreateTurns(t *testing.T) 
 	}
 	defer s.Close()
 	cfg := config.RuntimeConfig{DefaultProvider: "test", DefaultModel: "test-model", EnabledModels: []string{"test-model", "bootstrap", "test/unavailable-model"}, WorkspaceRoot: t.TempDir()}
-	e := turn.NewWithRuntimeConfig(s, cfg, "")
+	e := openWebDurableFixture(t, s, cfg)
 	defer e.Close()
 	server := New(s, e, cfg)
 	for _, id := range []string{"A", "B"} {
@@ -88,5 +87,7 @@ func TestSessionModelCommandsAreValidatedLocalAndDoNotCreateTurns(t *testing.T) 
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("selected-model turn did not complete")
+	turns, _ := s.ListTurns(ctx, "A")
+	messages, _ := s.ListMessages(ctx, "A")
+	t.Fatalf("selected-model turn did not complete: turns=%+v messages=%+v", turns, messages)
 }

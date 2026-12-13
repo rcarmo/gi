@@ -18,7 +18,7 @@ import (
 func TestSummarizeBranchReadsBranchLikePi(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{Transport: "sse"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{Transport: "sse"}, "")
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
@@ -69,7 +69,7 @@ func TestSummarizeBranchReadsBranchLikePi(t *testing.T) {
 func TestBranchSummaryContextLikePi(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {

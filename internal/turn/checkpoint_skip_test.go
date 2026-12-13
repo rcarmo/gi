@@ -28,7 +28,7 @@ func testCheckpointSkipChild(t *testing.T, fault bool) {
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	entered := make(chan struct{})
 	var models, executors, ends atomic.Int32
@@ -85,7 +85,7 @@ func testCheckpointSkipChild(t *testing.T, fault bool) {
 	if _, err = s.CreateSubTurn(ctx, "parent", "P", run.TurnID, "A", "sync", 1, nil); err != nil {
 		t.Fatal(err)
 	}
-	next := New(s)
+	next := newLegacyTestEngine(s)
 	defer next.Close() // No tools or runtime-ready setup.
 	if _, err = next.RetryHeldTurn(ctx, run.TurnID, "revive child"); !errors.Is(err, store.ErrFailureConflict) {
 		t.Fatal("parent-linked child retried", err)

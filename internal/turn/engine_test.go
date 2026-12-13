@@ -100,7 +100,7 @@ func TestSubmitPromptMarksSessionQueuedWhenWorkRemainsQueued(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_submit_queued_existing", sess.ID, "queued", "existing", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create existing queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: sess.ID, Prompt: "later", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -131,7 +131,7 @@ func TestSubmitPromptPreservesSessionModelWhenInputModelIsEmpty(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_submit_model_existing", sess.ID, "queued", "existing", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create existing queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: sess.ID, Prompt: "later"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -164,7 +164,7 @@ func TestSubmitPromptQueuedSubmitSurvivesCanceledCallerContext(t *testing.T) {
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(cancelCtx, RunInput{SessionID: sess.ID, Prompt: "later", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit queued prompt with canceled context: %v", err)
@@ -198,7 +198,7 @@ func TestSubmitPromptPublishesQueuedTurnSubmittedTopic(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_submit_topic", "Test", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_submit_topic_active", "session_submit_topic", "queued", "first", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create first queued turn: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestStageQueuedSteeringContinuationMarksSessionQueued(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_continue_queued_state", "turn_continue_queued_prev", "user", "continue me", map[string]any{"intent": "continue", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	staged, turnID, err := engine.stageQueuedSteeringContinuation(ctx, "session_continue_queued_state")
 	if err != nil {
 		t.Fatalf("stage queued steering continuation: %v", err)
@@ -285,7 +285,7 @@ func TestContinueSessionNormalizesRunningStateWhenContinuationTurnIsExternallyCl
 	if _, err := s.EnqueueSteering(ctx, "session_continue_claimed", "turn_continue_claimed_prev", "user", "continue me", map[string]any{"intent": "continue", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		if sessionID == "session_continue_claimed" {
 			if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, turnID, "external", turnID); err != nil {
@@ -345,7 +345,7 @@ func TestStartNextQueuedTurnLockedNormalizesClaimedRunningSession(t *testing.T) 
 	if _, err := s.ClaimSessionActiveTurn(ctx, "session_startnext_claimed_model", activeTurn.ID, "external", activeTurn.ID); err != nil {
 		t.Fatalf("claim active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_startnext_claimed_model")
 	launched, err := engine.startNextQueuedTurnLocked(ctx, runner, "session_startnext_claimed_model")
 	if err != nil {
@@ -379,7 +379,7 @@ func TestContinueQueuedSteeringHandoffPreservesSessionModel(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_continue_steering_handoff_model", "turn_continue_steering_handoff_prev", "user", "continue me", map[string]any{"intent": "continue", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		if sessionID == "session_continue_steering_handoff_model" {
 			if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, turnID, "external", turnID); err != nil {
@@ -416,7 +416,7 @@ func TestStageQueuedSteeringContinuationPreservesSessionModelWhenSteeringOmitsMo
 	if _, err := s.EnqueueSteering(ctx, "session_continue_model_preserve", "turn_continue_model_preserve_prev", "user", "continue me", map[string]any{"intent": "continue"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if staged, turnID, err := engine.stageQueuedSteeringContinuation(ctx, "session_continue_model_preserve"); err != nil {
 		t.Fatalf("stage queued steering continuation: %v", err)
 	} else if !staged || turnID == "" {
@@ -445,7 +445,7 @@ func TestSubmitPromptSteeringNormalizesRunningSessionState(t *testing.T) {
 	if _, err := s.ClaimSessionActiveTurn(ctx, "session_submit_steering_state", activeTurn.ID, "runner", activeTurn.ID); err != nil {
 		t.Fatalf("claim active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_submit_steering_state", Prompt: "two", Model: "ignored-model"})
 	if err != nil {
 		t.Fatalf("submit second prompt: %v", err)
@@ -481,7 +481,7 @@ func TestSubmitPromptSteeringSurvivesCanceledCallerContext(t *testing.T) {
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(cancelCtx, RunInput{SessionID: "session_submit_steering_cancel", Prompt: "two", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit prompt with canceled context: %v", err)
@@ -507,7 +507,7 @@ func TestSubmitPromptSteersSecondPromptToActiveTurn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	started, release := make(chan struct{}), make(chan struct{})
 	var startedOnce, releaseOnce sync.Once
@@ -608,7 +608,7 @@ func TestSubmitPromptSurvivesCallerCancellationAfterTurnPersisted(t *testing.T) 
 	if _, err := s.CreateSession(ctx, "session_submit_cancel", "Test", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelled := false
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		if !cancelled {
@@ -646,7 +646,7 @@ func TestSubmitPromptRollsBackTurnWhenCreateSubTurnFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeCreateSubTurnErrorHook = func(ctx context.Context, parentTurnID, childTurnID string) error {
 		return fmt.Errorf("boom create subturn")
 	}
@@ -671,8 +671,8 @@ func TestConcurrentSubmitAcrossEnginesCompletesWithoutConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engineA := New(s)
-	engineB := New(s)
+	engineA := newLegacyTestEngine(s)
+	engineB := newLegacyTestEngine(s)
 
 	results := make(chan *SubmitResult, 2)
 	errs := make(chan error, 2)
@@ -789,7 +789,7 @@ func TestResolveTurnAgentAndModelSurvivesCanceledCallerContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	agentID, model := engine.runner(sess.ID).resolveTurnAgentAndModel(cancelCtx, s, turnRec, sess.ID, turnRec.Prompt)
@@ -812,7 +812,7 @@ func TestLaunchConflictSteeringFallbackAppendsCleanupHandoffEvent(t *testing.T) 
 	if err != nil {
 		t.Fatalf("create existing active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		engine.beforeLaunchClaimHook = nil
 		if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, activeTurn.ID, "runner", activeTurn.ID); err != nil {
@@ -855,7 +855,7 @@ func TestSubmitPromptClaimConflictConvertsFreshTurnToSteering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create existing active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		engine.beforeLaunchClaimHook = nil
 		if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, activeTurn.ID, "runner", activeTurn.ID); err != nil {
@@ -896,7 +896,7 @@ func TestCleanupTurnRunStopsAfterActiveClaimReleaseFailure(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_cleanup_release_fail", "session_cleanup_release_fail", "running", "hello", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	hookCalled := false
 	engine.beforeCleanupNextWorkHook = func(ctx context.Context, sessionID string) {
 		hookCalled = true
@@ -964,7 +964,7 @@ func TestCleanupTurnRunAppendsHandoffEventWhenNextQueuedTurnLaunches(t *testing.
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_cleanup_handoff_success_next", "session_cleanup_handoff_success", "queued", "next", map[string]any{"intent": "prompt", "model": "mock-cleanup"}); err != nil {
 		t.Fatalf("create next queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_cleanup_handoff_success")
 	active := &runningTurn{turnID: finishedTurn.ID}
 	runner.current = active
@@ -1012,7 +1012,7 @@ func TestCleanupTurnRunAppendsFailureWhenSteeringContinuationFails(t *testing.T)
 	`); err != nil {
 		t.Fatalf("create steering-continuation failure trigger: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_cleanup_steering_fail")
 	active := &runningTurn{turnID: finishedTurn.ID}
 	runner.current = active
@@ -1045,7 +1045,7 @@ func TestCleanupTurnRunStopsAfterQueueSyncFailure(t *testing.T) {
 	if _, err := s.ClaimSessionActiveTurn(ctx, "session_cleanup_sync_fail", "turn_cleanup_sync_fail", "runner", "turn_cleanup_sync_fail"); err != nil {
 		t.Fatalf("claim active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	hookCalled := false
 	engine.beforeCleanupNextWorkHook = func(ctx context.Context, sessionID string) {
 		hookCalled = true
@@ -1092,7 +1092,7 @@ func TestCleanupTurnRunDoesNotClearNewerRunningTurn(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_cleanup_guard", "Test", map[string]any{"model": "bootstrap", "status": "running"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_cleanup_guard")
 	oldRunning := &runningTurn{turnID: "turn_old"}
 	newRunning := &runningTurn{turnID: "turn_new"}
@@ -1119,7 +1119,7 @@ func TestLaunchConflictSteeringFallbackPreservesQueuedTurnWithAuditEvent(t *test
 			t.Fatalf("enqueue steering %d: %v", i, err)
 		}
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		engine.beforeLaunchClaimHook = nil
 		if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, activeTurn.ID, "runner", activeTurn.ID); err != nil {
@@ -1167,7 +1167,7 @@ func TestClaimConflictFallsBackToQueuedTurnWhenSteeringIsFull(t *testing.T) {
 			t.Fatalf("enqueue steering %d: %v", i, err)
 		}
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	topicCtx, topicCancel := context.WithCancel(ctx)
 	defer topicCancel()
 	ch, unsub := engine.Topics().Subscribe(topicCtx, "session.steering", topics.SubscribeOptions{Buffer: 4, SessionID: "session_claim_conflict_full"})
@@ -1248,7 +1248,7 @@ func TestStartupRecoveryRequeuesCompactingTurn(t *testing.T) {
 		t.Fatalf("age active turn claim: %v", err)
 	}
 
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	updates := engine.Subscribe("session_recover_compact")
 	defer engine.Unsubscribe("session_recover_compact", updates)
@@ -1345,7 +1345,7 @@ func TestStartupRecoveryHoldsToolPhaseTurnForReview(t *testing.T) {
 		t.Fatalf("age active turn claim: %v", err)
 	}
 
-	_ = New(s)
+	_ = newLegacyTestEngine(s)
 
 	recovered, err := s.GetTurn(ctx, turnRec.ID)
 	if err != nil {
@@ -1400,7 +1400,7 @@ func TestRecoverInterruptedTurnsReturnsErrorWhenHoldMarkerPersistenceFails(t *te
 	`); err != nil {
 		t.Fatalf("create hold-marker trigger: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsubTurn := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 8, SessionID: sess.ID})
 	defer unsubTurn()
 	sessionTopicCh, unsubSession := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 8, SessionID: sess.ID})
@@ -1463,7 +1463,7 @@ func TestRecoverInterruptedTurnsEmitsSessionScanFailureSummaryForMixedOutcomes(t
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "queued done"}}}}, nil
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	goodSess, err := s.CreateSession(ctx, "session_recover_mixed_good", "Recover", map[string]any{"status": "running"})
 	if err != nil {
@@ -1589,7 +1589,7 @@ func TestStageQueuedSteeringContinuationCreatesQueuedTurn(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_stage_steering", activeTurn.ID, "user", "late steer", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	staged, stagedTurnID, err := engine.stageQueuedSteeringContinuation(ctx, "session_stage_steering")
 	if err != nil {
 		t.Fatalf("stage queued steering continuation: %v", err)
@@ -1634,7 +1634,7 @@ func TestStageQueuedSteeringContinuationDoesNotDrainWhenQueuedTurnAlreadyExists(
 	if _, err := s.EnqueueSteering(ctx, "session_stage_steering_busy", activeTurn.ID, "user", "late steer", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	staged, stagedTurnID, err := engine.stageQueuedSteeringContinuation(ctx, "session_stage_steering_busy")
 	if err != nil {
 		t.Fatalf("stage queued steering continuation: %v", err)
@@ -1660,7 +1660,7 @@ func TestContinueSessionRejectsMissingSessionNormalization(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "missing-session")
 	if continued {
 		t.Fatal("expected missing-session continue to report no progress")
@@ -1683,7 +1683,7 @@ func TestContinueSessionAppendsSteeringContinuedEvent(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_continue_event", "turn_continue_event_prev", "user", "continue please", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_continue_event")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -1726,7 +1726,7 @@ func TestContinueSessionClearsQueueCountAfterLaunchingContinuation(t *testing.T)
 	if _, err := s.EnqueueSteering(ctx, "session_continue_queue_count", "turn_continue_queue_count_prev", "user", "continue please", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_continue_queue_count")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -1762,7 +1762,7 @@ func TestContinueSessionNormalizesRunningStateWhenQueuedTurnIsExternallyClaimed(
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchClaimHook = func(ctx context.Context, sessionID, turnID string) {
 		if sessionID == "session_continue_queued_claimed" && turnID == queuedTurn.ID {
 			if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, turnID, "external", turnID); err != nil {
@@ -1809,7 +1809,7 @@ func TestContinueSessionNormalizesRunningStateWhenActiveTurnExists(t *testing.T)
 	if _, err := s.ClaimSessionActiveTurn(ctx, "session_continue_active_normalize", activeTurn.ID, "runner", activeTurn.ID); err != nil {
 		t.Fatalf("claim active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_continue_active_normalize")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -1836,7 +1836,7 @@ func TestContinueSessionNormalizesIdleStateWhenNoWorkRemains(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_continue_idle_normalize", "Test", map[string]any{"model": "bootstrap", "status": "queued", "active_turn_id": "stale-turn", "queue_count": 1}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_continue_idle_normalize")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -1867,7 +1867,7 @@ func TestLaunchTurnLockedSetsSessionModelBeforeSetupRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	releaseSetup := make(chan struct{})
 	engine.beforeSetupHook = func(ctx context.Context, sessionID, turnID string) {
 		if sessionID == "session_launch_model_state" && turnID == queuedTurn.ID {
@@ -1904,7 +1904,7 @@ func TestContinueSessionClearsQueueCountAfterLaunchingQueuedTurn(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_continue_launch_queue", "session_continue_launch_queue", "queued", "hello", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_continue_launch_queue")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -1940,7 +1940,7 @@ func TestContinueSessionStartsQueuedSteeringWhenIdle(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_continue", "", "user", "continue please", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_continue")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -1982,7 +1982,7 @@ func TestContinueSessionSurvivesCanceledCallerContext(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_continue_ctx", "", "user", "continue please", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	continued, err := engine.ContinueSession(cancelCtx, "session_continue_ctx")
@@ -2019,7 +2019,7 @@ func TestContinueSessionPublishesTurnSubmittedTopicForSteeringContinuation(t *te
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsub := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: "session_continue_topics"})
 	defer unsub()
 	if _, err := s.EnqueueSteering(ctx, "session_continue_topics", "", "user", "continue please", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
@@ -2055,8 +2055,8 @@ func TestConcurrentContinueSessionStartsSingleTurn(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_continue_concurrent", "", "user", "continue please", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engineA := New(s)
-	engineB := New(s)
+	engineA := newLegacyTestEngine(s)
+	engineB := newLegacyTestEngine(s)
 	start := make(chan struct{})
 	results := make(chan bool, 2)
 	errCh := make(chan error, 2)
@@ -2117,7 +2117,7 @@ func TestCleanupTurnRunNormalizesRunningStateWhenNextTurnAlreadyClaimed(t *testi
 	if err := s.TouchSessionState(ctx, "session_cleanup_claimed", map[string]any{"status": "idle", "active_turn_id": nil}); err != nil {
 		t.Fatalf("seed session state: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeCleanupNextWorkHook = func(ctx context.Context, sessionID string) {
 		if _, err := s.ClaimSessionActiveTurn(ctx, sessionID, queuedTurn.ID, "external", queuedTurn.ID); err != nil {
 			t.Fatalf("claim queued turn inside cleanup hook: %v", err)
@@ -2153,8 +2153,8 @@ func TestCleanupSchedulesContinuationBeforeConcurrentSubmit(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_cleanup_continue", activeTurn.ID, "user", "late steer", map[string]any{"intent": "prompt", "model": "bootstrap"}, nil, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering: %v", err)
 	}
-	engineA := New(s)
-	engineB := New(s)
+	engineA := newLegacyTestEngine(s)
+	engineB := newLegacyTestEngine(s)
 	hookStarted := make(chan struct{})
 	releaseHook := make(chan struct{})
 	releaseSetup := make(chan struct{})
@@ -2245,7 +2245,7 @@ func TestBusySameSessionPromptCreatesSteeringNotQueuedTurn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	first, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_steer_busy", Prompt: "first", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit first: %v", err)
@@ -2286,7 +2286,7 @@ func TestFailureMarkerDoesNotBlockLaterTurn(t *testing.T) {
 	if err := s.UpsertTurnFailure(ctx, failedTurn.ID, "session_marker", "provider_error", "none", "provider failed"); err != nil {
 		t.Fatalf("upsert failure marker: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_marker", Prompt: "new work", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -2311,7 +2311,7 @@ func TestRetryHeldTurnCreatesFollowOnWork(t *testing.T) {
 	if err := s.UpsertTurnFailure(ctx, turnRec.ID, turnRec.SessionID, "provider_error", "none", "provider failed"); err != nil {
 		t.Fatalf("mark failure: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsub := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: turnRec.SessionID})
 	defer unsub()
 	if err := engine.HoldTurnFailure(ctx, turnRec.ID, "review", "needs operator choice"); err != nil {
@@ -2375,7 +2375,7 @@ func TestHeldTurnDoesNotBlockLaterSubmitAfterSkip(t *testing.T) {
 	if err := s.UpsertTurnFailure(ctx, turnRec.ID, turnRec.SessionID, "provider_error", "none", "provider failed"); err != nil {
 		t.Fatalf("mark failure: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if err := engine.HoldTurnFailure(ctx, turnRec.ID, "review", "needs operator choice"); err != nil {
 		t.Fatalf("hold turn failure: %v", err)
 	}
@@ -2410,7 +2410,7 @@ func TestCancelQueuedTurn(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	sess, _ := s.CreateSession(ctx, "session_1", "Test", map[string]any{"model": "bootstrap"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queuedTurn, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel", sess.ID, "queued", "two", map[string]any{"intent": "prompt", "model": "bootstrap"})
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
@@ -2467,7 +2467,7 @@ func TestCancelTurnRejectsSessionMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	err = engine.CancelTurn(ctx, "session_cancel_mismatch_b", queuedTurn.ID)
 	if err == nil || !strings.Contains(err.Error(), "does not belong to session") {
 		t.Fatalf("expected session mismatch error, got %v", err)
@@ -2495,7 +2495,7 @@ func TestLaunchConflictSteeringFallbackClearsQueuedSessionState(t *testing.T) {
 	if _, err := s.ClaimSessionActiveTurn(ctx, "session_launch_conflict_state", activeTurn.ID, "runner", activeTurn.ID); err != nil {
 		t.Fatalf("claim active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_launch_conflict_state", Prompt: "steer me", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -2536,7 +2536,7 @@ func TestLaunchConflictSteeringFallbackPreservesSessionModelWhenInputModelIsEmpt
 	if _, err := s.ClaimSessionActiveTurn(ctx, "session_launch_conflict_model", activeTurn.ID, "runner", activeTurn.ID); err != nil {
 		t.Fatalf("claim active turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_launch_conflict_model", Prompt: "steer me"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -2564,7 +2564,7 @@ func TestLaunchTurnLockedRollsBackClaimAndQueuedStateOnPreRunFailure(t *testing.
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchSessionStateErrorHook = func(ctx context.Context, sessionID, turnID string) error {
 		if sessionID == "session_launch_rollback" && turnID == queuedTurn.ID {
 			return fmt.Errorf("boom")
@@ -2612,7 +2612,7 @@ func TestLaunchTurnRollbackSurfacesCleanupFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	engine.beforeLaunchSessionStateErrorHook = func(ctx context.Context, sessionID, turnID string) error {
 		if sessionID == "session_launch_rollback_cleanup" && turnID == queuedTurn.ID {
 			if err := s.DeleteTurn(ctx, turnID); err != nil {
@@ -2647,7 +2647,7 @@ func TestCancelQueuedTurnPreservesRunningSessionWithActiveClaim(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	sess, _ := s.CreateSession(ctx, "session_queued_cancel_active", "Test", map[string]any{"model": "bootstrap", "status": "running", "active_turn_id": "turn_active_running"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	activeTurn, err := s.CreateTurnWithStatus(ctx, "turn_active_running", sess.ID, "running", "one", map[string]any{"intent": "prompt", "model": "bootstrap"})
 	if err != nil {
 		t.Fatalf("create active turn: %v", err)
@@ -2678,7 +2678,7 @@ func TestCancelQueuedTurnAppendsCleanupHandoffToActiveTurn(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	sess, _ := s.CreateSession(ctx, "session_queued_cancel_active_handoff", "Test", map[string]any{"model": "bootstrap", "status": "running", "active_turn_id": "turn_active_running_handoff"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	activeTurn, err := s.CreateTurnWithStatus(ctx, "turn_active_running_handoff", sess.ID, "running", "one", map[string]any{"intent": "prompt", "model": "bootstrap"})
 	if err != nil {
 		t.Fatalf("create active turn: %v", err)
@@ -2715,7 +2715,7 @@ func TestCancelQueuedTurnSurvivesCanceledCallerContext(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	sess, _ := s.CreateSession(ctx, "session_queued_cancel_ctx", "Test", map[string]any{"model": "bootstrap"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queuedTurn, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel_ctx", sess.ID, "queued", "two", map[string]any{"intent": "prompt", "model": "bootstrap"})
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
@@ -2760,7 +2760,7 @@ func TestCancelQueuedTurnStartsNextQueuedWorkWhenSessionRemainsQueued(t *testing
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "next queued done"}}}}, nil
 	})
 	sess, _ := s.CreateSession(ctx, "session_cancel_queue_chain", "Chain", map[string]any{"model": "mock-cancel"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	firstQueued, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel_chain_1", sess.ID, "queued", "first queued", map[string]any{"intent": "prompt", "model": "mock-cancel"})
 	if err != nil {
 		t.Fatalf("create first queued turn: %v", err)
@@ -2801,7 +2801,7 @@ func TestCancelQueuedTurnAppendsCleanupHandoffToIdleSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if err := engine.CancelTurn(ctx, "session_queued_cancel_idle_handoff", cancelledTurn.ID); err != nil {
 		t.Fatalf("cancel queued turn: %v", err)
 	}
@@ -2834,7 +2834,7 @@ func TestCancelQueuedTurnAppendsCleanupHandoffEvent(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel_handoff_next", "session_queued_cancel_handoff", "queued", "next", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create next queued turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if err := engine.CancelTurn(ctx, "session_queued_cancel_handoff", cancelledTurn.ID); err != nil {
 		t.Fatalf("cancel queued turn: %v", err)
 	}
@@ -2866,7 +2866,7 @@ func TestCancelQueuedTurnRestartPublishesSetupTopics(t *testing.T) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "next queued done"}}}}, nil
 	})
 	sess, _ := s.CreateSession(ctx, "session_cancel_queue_topics", "Chain", map[string]any{"model": "mock-cancel"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	firstQueued, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel_topics_1", sess.ID, "queued", "first queued", map[string]any{"intent": "prompt", "model": "mock-cancel"})
 	if err != nil {
 		t.Fatalf("create first queued turn: %v", err)
@@ -2917,7 +2917,7 @@ func TestCancelQueuedTurnPublishesTerminalTopicsWhenSessionBecomesIdle(t *testin
 	defer s.Close()
 	ctx := context.Background()
 	sess, _ := s.CreateSession(ctx, "session_cancel_topics_idle", "Test", map[string]any{"model": "bootstrap"})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queuedTurn, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel_topics_idle", sess.ID, "queued", "two", map[string]any{"intent": "prompt", "model": "bootstrap"})
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
@@ -2954,7 +2954,7 @@ func TestSkipHeldTurnSurvivesCanceledCallerContext(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := s.CreateSession(ctx, "session_skip_ctx", "Skip", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
@@ -3000,7 +3000,7 @@ func TestCancelQueuedTurnRejectsWrongCallerSessionID(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_cancel_b", "B", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create secondary session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queuedTurn, err := s.CreateTurnWithStatus(ctx, "turn_queued_cancel_cross", sessA.ID, "queued", "two", map[string]any{"intent": "prompt", "model": "bootstrap"})
 	if err != nil {
 		t.Fatalf("create queued turn: %v", err)
@@ -3039,7 +3039,7 @@ func TestHeartbeatCancelsTurnWhenActiveClaimDisappears(t *testing.T) {
 	defer func() {
 		activeTurnHeartbeatInterval = prevHeartbeatInterval
 	}()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_heartbeat_claim_lost", Prompt: "stream please", Model: "mock-stream"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -3104,7 +3104,7 @@ func TestCancelActiveStreamingTurnMarksCancelled(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsubTurn := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: "session_cancel_streaming"})
 	defer unsubTurn()
 	sessionTopicCh, unsubSession := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 16, SessionID: "session_cancel_streaming"})
@@ -3190,7 +3190,7 @@ func TestCancelActiveStreamingTurnSurvivesCanceledCallerContext(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_cancel_streaming_ctx", Prompt: "stream please", Model: "mock-stream"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -3244,8 +3244,8 @@ func TestCrossEngineCancelActiveStreamingTurnMarksCancelled(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	engineA := New(s)
-	engineB := New(s)
+	engineA := newLegacyTestEngine(s)
+	engineB := newLegacyTestEngine(s)
 	result, err := engineA.SubmitPrompt(ctx, RunInput{SessionID: "session_cancel_streaming_cross", Prompt: "stream please", Model: "mock-stream"})
 	if err != nil {
 		t.Fatalf("submit prompt: %v", err)
@@ -3278,7 +3278,7 @@ func TestCancelTurnDuringToolExecutionMarksCancelled(t *testing.T) {
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonToolUse, Content: []goai.ContentBlock{{Type: "toolCall", ID: "tc_cancel", Name: "block", Arguments: map[string]any{}}}}}, nil
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if err := engine.RegisterTool(tools.RegisteredTool{Name: "block", Description: "blocks until cancelled", Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
 		select {
 		case <-toolStarted:
@@ -3347,7 +3347,7 @@ func TestCancelActiveParentTurnPropagatesToChildSubTurns(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	result, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_parent_cancel_runtime", Prompt: "stream parent", Model: "mock-stream"})
 	if err != nil {
@@ -3426,7 +3426,7 @@ func TestQueuedTurnsRunInCreatedOrder(t *testing.T) {
 			return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "unexpected"}}}}, nil
 		}
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	firstTurn, err := s.CreateTurnWithStatus(ctx, "turn_queue_order_1", "session_queue_order", "queued", "first queued", map[string]any{"intent": "prompt", "model": "mock-order"})
 	if err != nil {
 		t.Fatalf("create first queued turn: %v", err)
@@ -3494,7 +3494,7 @@ func TestRecoverInterruptedTurnReleasesCancelledClaimWithoutRequeue(t *testing.T
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	sess, err := s.CreateSession(ctx, "session_recover_cancelled", "Recover", map[string]any{"status": "running"})
 	if err != nil {
@@ -3553,7 +3553,7 @@ func TestRecoverInterruptedTurnsSurvivesCanceledCallerContext(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	sess, err := s.CreateSession(ctx, "session_recover_cancel_ctx", "Recover", map[string]any{"status": "running"})
 	if err != nil {
@@ -3650,7 +3650,7 @@ func TestRecoverInterruptedTurnsStartsQueuedWorkAfterReleasingTerminalClaim(t *t
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "queued done"}}}}, nil
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	sess, err := s.CreateSession(ctx, "session_recover_restart", "Recover", map[string]any{"status": "running"})
 	if err != nil {
@@ -3702,7 +3702,7 @@ func TestRecoverInterruptedTurnsEmitsSessionRestartFailureSummary(t *testing.T) 
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	sess, err := s.CreateSession(ctx, "session_recover_restart_fail", "Recover", map[string]any{"status": "running", "model": "mock-recover"})
 	if err != nil {
@@ -3776,7 +3776,7 @@ func TestRecoverInterruptedTurnPublishesRuntimeStateTopics(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	sess, err := s.CreateSession(ctx, "session_recover_topics", "Recover", map[string]any{"status": "running", "model": "bootstrap"})
 	if err != nil {
@@ -3854,7 +3854,7 @@ func TestRecoverInterruptedTurnsRestartPublishesSetupTopics(t *testing.T) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "queued done"}}}}, nil
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 
 	sess, err := s.CreateSession(ctx, "session_recover_restart_topics", "Recover", map[string]any{"status": "running"})
 	if err != nil {
@@ -3932,7 +3932,7 @@ func TestResolveTurnIdentityForFinalizeSurvivesCanceledCallerContext(t *testing.
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_finalize_ctx", sess.ID, "queued", "hello", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create finalize turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	agentID, model := engine.runner(sess.ID).resolveTurnIdentityForFinalize(cancelCtx, s, sess.ID, "turn_finalize_ctx")
@@ -3951,7 +3951,7 @@ func TestSetupErrorMarksTurnFailed(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_setup_error", "Setup", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsubTurn := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 8, SessionID: "session_setup_error"})
 	defer unsubTurn()
 	sessionTopicCh, unsubSession := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 8, SessionID: "session_setup_error"})
@@ -4016,7 +4016,7 @@ func TestCancelTurnDuringSetupMarksCancelled(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_cancel_setup", "Setup", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsubTurn := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: "session_cancel_setup"})
 	defer unsubTurn()
 	sessionTopicCh, unsubSession := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 16, SessionID: "session_cancel_setup"})
@@ -4119,7 +4119,7 @@ func TestHoldTurnFailureSurvivesCanceledCallerContext(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := s.CreateSession(ctx, "session_hold_ctx", "Hold", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
@@ -4168,7 +4168,7 @@ func TestHoldResolutionPublishesNormalizedHeldPayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create failed turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsub := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: turnRec.SessionID})
 	defer unsub()
 	if err := engine.HoldTurnFailure(ctx, turnRec.ID, "  REVIEW  ", "   "); err != nil {
@@ -4205,7 +4205,7 @@ func TestHoldResolutionPublishesUpdatedRuntimeTurnPhases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create failed turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsub := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: turnRec.SessionID})
 	defer unsub()
 	if err := engine.HoldTurnFailure(ctx, turnRec.ID, "review", "needs operator choice"); err != nil {
@@ -4240,7 +4240,7 @@ func TestHoldResolutionPublishesRuntimeTurnCheckpoints(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := s.CreateSession(ctx, "session_hold_topics", "Hold", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
@@ -4293,7 +4293,7 @@ func TestRecordRouteDecisionSurvivesCanceledCallerContext(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_route_ctx", sess.ID, "queued", "hello", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create route turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	_, cancel := context.WithCancel(ctx)
 	cancel()
 	metadata := map[string]any{
@@ -4340,7 +4340,7 @@ func TestSubmitPromptRoutedSurvivesCanceledCallerContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	result, err := engine.SubmitPromptRouted(cancelCtx, RunInput{SessionID: root.ID, Prompt: "@agent1 hello there", Model: "bootstrap"})
@@ -4377,7 +4377,7 @@ func TestSubmitPromptRoutedCreatesChildAgentSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPromptRouted(ctx, RunInput{SessionID: root.ID, Prompt: "@agent1 hello there", Model: "bootstrap"})
 	if err != nil {
 		t.Fatalf("submit routed prompt: %v", err)
@@ -4486,7 +4486,7 @@ func TestPreparePromptRouteResolutionPrefersSessionIdentityUnderCanceledCallerCo
 	if _, err := s.DB().ExecContext(ctx, `update sessions set state_json = state_json where id = ?`, source.ID); err != nil {
 		t.Fatalf("mutate scope snapshot: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	_ = cancelCtx
@@ -4517,7 +4517,7 @@ func TestResolveOrCreateRouteSessionUsesIdentityForSameAgentFastPath(t *testing.
 	if err != nil {
 		t.Fatalf("reload source session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	targetSessionID, created, err := routedsession.ResolveOrCreate(ctx, s, source.ID, routing.ResolvedRoute{AgentID: "agent"}, routing.InboundContext{Channel: "gi", Account: "default", ChatType: "direct", ChatID: source.ID}, routedsession.ResolveOptions{ModelForAgent: engine.modelForAgent, DefaultProvider: engine.runtimeCfg.DefaultProvider, DefaultThinking: engine.runtimeCfg.DefaultThinkingLevel})
 	if err != nil {
 		t.Fatalf("resolve route session: %v", err)
@@ -4535,7 +4535,7 @@ func TestSubmitPromptRoutedRejectsDirectedPromptWithoutBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	_, err = engine.SubmitPromptRouted(ctx, RunInput{SessionID: root.ID, Prompt: "@agent1", Model: "bootstrap"})
 	if err == nil {
 		t.Fatal("expected directed prompt validation error")
@@ -4613,7 +4613,7 @@ func TestEnqueueDirectInboundSurvivesCanceledCallerContext(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	alloc := gisession.AllocateDefaultSession("agent", "gi", "default", "session_inbound_cancel")
 	sess, _, err := s.ResolveOrCreateMainSessionFromAllocation(ctx, store.ResolveOrCreateSessionFromAllocationInput{ID: "session_inbound_cancel", Title: "@agent", State: map[string]any{"status": "idle", "queue_count": 0, "model": "bootstrap"}, Allocation: alloc})
 	if err != nil {
@@ -4641,7 +4641,7 @@ func TestProcessQueuedInboundWorkDrainsMultipleItemsInOrder(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -4677,7 +4677,7 @@ func TestProcessQueuedInboundWorkReturnsNoopWhenEmpty(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	items, results, err := engine.ProcessQueuedInboundWork(ctx, "queue-worker", 10)
 	if err != nil {
 		t.Fatalf("process empty inbound queue: %v", err)
@@ -4691,7 +4691,7 @@ func TestProcessNextInboundWorkProcessesQueuedDirectPrompt(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -4730,7 +4730,7 @@ func TestFinalizeInboundWorkAttemptSurvivesCanceledCallerContextAfterClaim(t *te
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queued, err := queue.EnqueueInboundWork(ctx, s.DB(), "ipc", "", "", map[string]any{"kind": "prompt", "prompt": "missing target session"})
 	if err != nil {
 		t.Fatalf("enqueue bad inbound work: %v", err)
@@ -4761,7 +4761,7 @@ func TestProcessNextInboundWorkMarksRetryOnFirstFailure(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queued, err := queue.EnqueueInboundWork(ctx, s.DB(), "ipc", "", "", map[string]any{"kind": "prompt", "prompt": "missing target session"})
 	if err != nil {
 		t.Fatalf("enqueue bad inbound work: %v", err)
@@ -4779,7 +4779,7 @@ func TestProcessNextInboundWorkEventuallyMarksFailedAfterRetryBudget(t *testing.
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	queued, err := queue.EnqueueInboundWork(ctx, s.DB(), "ipc", "", "", map[string]any{"kind": "prompt", "prompt": "missing target session"})
 	if err != nil {
 		t.Fatalf("enqueue bad inbound work: %v", err)
@@ -4800,7 +4800,7 @@ func TestProcessDirectPromptResolvesExplicitSessionKey(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -4859,7 +4859,7 @@ func TestProcessDirectPromptBySessionKeySurvivesCanceledCallerContext(t *testing
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -4891,7 +4891,7 @@ func TestProcessDirectRoutedPromptPreservesIngressMetadata(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -4924,7 +4924,7 @@ func TestProcessDirectRejectsMismatchedSessionIDAndSessionKey(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	alloc := gisession.AllocateDefaultSession("agent", "gi", "default", "session_direct_mismatch")
 	sess, _, err := s.ResolveOrCreateMainSessionFromAllocation(ctx, store.ResolveOrCreateSessionFromAllocationInput{ID: "session_direct_mismatch", Title: "@agent", State: map[string]any{"status": "idle", "queue_count": 0, "model": "bootstrap"}, Allocation: alloc})
 	if err != nil {
@@ -4940,7 +4940,7 @@ func TestProcessDirectPromptUsesNormalSubmitPathAndIngressMetadata(t *testing.T)
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -4997,7 +4997,7 @@ func TestProcessDirectSteersSameSessionWhileActive(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	alloc := gisession.AllocateDefaultSession("agent", "gi", "default", "session_direct_steer")
 	sess, _, err := s.ResolveOrCreateMainSessionFromAllocation(ctx, store.ResolveOrCreateSessionFromAllocationInput{ID: "session_direct_steer", Title: "@agent", State: map[string]any{"status": "idle", "queue_count": 0, "model": "bootstrap"}, Allocation: alloc})
 	if err != nil {
@@ -5050,7 +5050,7 @@ func TestMixedSubmitSteeringHookAndCancelPublishesAlignedTopics(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := engine.RegisterHook(HookBeforeProviderRequest, "mixed-test", func(ctx context.Context, req HookRequest) (HookResponse, error) {
 		return HookResponse{Action: "continue"}, nil
 	}); err != nil {
@@ -5120,7 +5120,7 @@ func TestProcessDirectSteeringNormalizesUnexpectedIngressRole(t *testing.T) {
 	}
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	alloc := gisession.AllocateDefaultSession("agent", "gi", "default", "session_direct_role_norm")
 	sess, _, err := s.ResolveOrCreateMainSessionFromAllocation(ctx, store.ResolveOrCreateSessionFromAllocationInput{ID: "session_direct_role_norm", Title: "@agent", State: map[string]any{"status": "idle", "queue_count": 0, "model": "bootstrap"}, Allocation: alloc})
@@ -5152,7 +5152,7 @@ func TestProcessSystemDirectWhileActiveSteersSameSession(t *testing.T) {
 	}
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	// Bootstrap uses the shell runner, not the provider stub. Hold setup before
 	// that runner can consume the row whose admission/role this test inspects.
@@ -5225,7 +5225,7 @@ func TestPersistSteeringMessagesStoresSystemRoleAsUserChatHistory(t *testing.T) 
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := s.CreateSession(ctx, "session_steering_persist_role", "SteeringPersist", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
@@ -5253,7 +5253,7 @@ func TestProcessSystemDirectDefaultsSystemOriginMetadata(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -5290,7 +5290,7 @@ func TestProcessInternalDirectDefaultsInternalOriginMetadata(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -5320,7 +5320,7 @@ func TestProcessDirectPeerMessageCarriesIngressMetadataIntoTargetTurn(t *testing
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	withStreamWithToolsStub(t, func(ctx context.Context, modelID string, convCtx *goai.Context, broadcast func(map[string]any)) (*inference.StreamResult, error) {
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
@@ -5381,7 +5381,7 @@ func TestResolveOrCreateRouteSessionReturnsSourceForSameAgent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload source session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	targetSessionID, created, err := routedsession.ResolveOrCreate(ctx, s, staleSource.ID, routing.ResolvedRoute{AgentID: "agent"}, routing.InboundContext{Channel: "gi", Account: "default", ChatType: "direct", ChatID: source.ID}, routedsession.ResolveOptions{ModelForAgent: engine.modelForAgent, DefaultProvider: engine.runtimeCfg.DefaultProvider, DefaultThinking: engine.runtimeCfg.DefaultThinkingLevel})
 	if err != nil {
 		t.Fatalf("resolve route session: %v", err)
@@ -5417,7 +5417,7 @@ func TestResolveExistingRouteSessionUsesSiblingLookupWithoutSourceParentField(t 
 		t.Fatalf("reload source child: %v", err)
 	}
 	staleSource.ParentSessionID = ""
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	route := routing.ResolvedRoute{AgentID: "agentB", MatchedBy: "mention"}
 	resolvedID, created, err := routedsession.ResolveOrCreate(ctx, s, staleSource.ID, route, routing.InboundContext{Channel: "gi", Account: "default", ChatType: "direct", ChatID: source.ID}, routedsession.ResolveOptions{ModelForAgent: engine.modelForAgent, DefaultProvider: engine.runtimeCfg.DefaultProvider, DefaultThinking: engine.runtimeCfg.DefaultThinkingLevel})
 	if err != nil {
@@ -5520,7 +5520,7 @@ func TestRecordRouteDecisionUsesStoredIdentityInsteadOfSessionScopeJSON(t *testi
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_route_decision_identity", sess.ID, "completed", "hello", map[string]any{"intent": "prompt", "model": "bootstrap"}); err != nil {
 		t.Fatalf("create source turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if err := routing.RecordDecision(ctx, sess.ID, "turn_route_decision_identity", map[string]any{
 		"target_agent_id":   "agent1",
 		"target_session_id": "session_target_identity",
@@ -5561,7 +5561,7 @@ func TestResolveTurnAgentAndModelUsesStoredIdentityInsteadOfSessionScopeJSON(t *
 	if _, err := s.DB().ExecContext(ctx, `update sessions set state_json = state_json where id = ?`, sess.ID); err != nil {
 		t.Fatalf("mutate legacy scope json: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner(sess.ID)
 	turnRec := &store.Turn{ID: "turn_turn_agent_identity", SessionID: sess.ID, Metadata: map[string]any{"model": "support-model"}}
 	agentID, model := runner.resolveTurnAgentAndModel(ctx, s, turnRec, sess.ID, "hello")
@@ -5581,7 +5581,7 @@ func TestCloneRouteSessionSurvivesCanceledCallerContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create source: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	route := routing.ResolvedRoute{AgentID: "agent1", MatchedBy: "mention"}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
@@ -5624,7 +5624,7 @@ func TestSubmitPeerRoutedPromptSurvivesCanceledCallerContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create target: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
 	result, err := engine.submitPeerRoutedPrompt(cancelCtx, source.ID, target.ID, routing.ResolvedRoute{AgentID: "agent1", MatchedBy: "peer-message"}, "hello from peer", "prompt", "bootstrap", false, true, "", nil)
@@ -5672,7 +5672,7 @@ func TestSubmitPeerMessageUsesExistingTargetSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create target: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	result, err := engine.SubmitPeerMessage(ctx, source.ID, "agent1", "hello from peer", "prompt", "bootstrap", "")
 	if err != nil {
 		t.Fatalf("submit peer message: %v", err)
@@ -5693,7 +5693,7 @@ func TestConcurrentSubmitDifferentSessionsRunsConcurrently(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_b", "B", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session b: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 
 	start := make(chan struct{})
@@ -5750,7 +5750,7 @@ func TestContinueSessionPreservesSteeringMediaInHistory(t *testing.T) {
 	if _, err := s.EnqueueSteering(ctx, "session_media_steering", "", "user", "check these", map[string]any{"intent": "prompt", "model": "bootstrap"}, media, "one-at-a-time"); err != nil {
 		t.Fatalf("enqueue steering with media: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	continued, err := engine.ContinueSession(ctx, "session_media_steering")
 	if err != nil {
 		t.Fatalf("continue session: %v", err)
@@ -5799,7 +5799,7 @@ func TestSkipRemainingToolCallsPersistsSkippedResults(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_skip_tools", "session_skip_tools", "running", "prompt", map[string]any{"intent": "prompt"}); err != nil {
 		t.Fatalf("create turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_skip_tools")
 	convCtx := &goai.Context{}
 	calls := []goai.ToolCall{
@@ -5851,7 +5851,7 @@ func TestSubmitPromptWithParentTurnCreatesSubTurnRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	res, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_parent_turn", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID})
 	if err != nil {
 		t.Fatalf("submit child turn: %v", err)
@@ -5876,7 +5876,7 @@ func TestSubmitPromptWithParentTurnRejectsDepthOverflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	_, err = engine.SubmitPrompt(ctx, RunInput{SessionID: "session_parent_depth", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID})
 	if err == nil {
 		t.Fatal("expected subturn depth overflow error")
@@ -5906,7 +5906,7 @@ func TestSubmitPromptWithParentTurnRejectsConcurrencyOverflow(t *testing.T) {
 	if _, err := s.CreateSubTurn(ctx, parent.ID, "session_parent_concurrency", "turn_child_existing", "session_child_concurrency", "sync", 1, map[string]any{"intent": "prompt"}); err != nil {
 		t.Fatalf("create existing subturn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	_, err = engine.SubmitPrompt(ctx, RunInput{SessionID: "session_child_concurrency", Prompt: "new child", Model: "bootstrap", ParentTurnID: parent.ID, Metadata: map[string]any{"subturn_max_concurrency": 1}})
 	if err == nil {
 		t.Fatal("expected subturn concurrency overflow error")
@@ -5930,7 +5930,7 @@ func TestSubmitPromptWithParentTurnSupportsAsyncDeliveryMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	res, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_child_async", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID, Metadata: map[string]any{"subturn_delivery_mode": "async"}})
 	if err != nil {
 		t.Fatalf("submit async child turn: %v", err)
@@ -5958,7 +5958,7 @@ func TestSubmitPromptWithParentTurnRejectsInvalidDeliveryMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	_, err = engine.SubmitPrompt(ctx, RunInput{SessionID: "session_child_invalid_mode", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID, Metadata: map[string]any{"subturn_delivery_mode": "sideband"}})
 	if err == nil {
 		t.Fatal("expected invalid subturn delivery mode error")
@@ -5985,7 +5985,7 @@ func TestSubTurnSyncVsAsyncResultDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	if _, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_child_sync_delivery", Prompt: "sync child", Model: "bootstrap", ParentTurnID: parent.ID}); err != nil {
 		t.Fatalf("submit sync child: %v", err)
 	}
@@ -6040,7 +6040,7 @@ func TestSubTurnSyncResultDeliverySurvivesCanceledCallerContext(t *testing.T) {
 	if _, err := s.CreateSubTurn(ctx, "turn_parent_delivery_ctx", "session_parent_delivery_ctx", "turn_child_sync_delivery_ctx", "session_child_sync_delivery_ctx", "sync", 1, map[string]any{"intent": "prompt"}); err != nil {
 		t.Fatalf("create sync subturn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_child_sync_delivery_ctx")
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
@@ -6082,7 +6082,7 @@ func TestAsyncSubTurnOrphanHandlingPersistsParentNotice(t *testing.T) {
 	if err := s.AddMessage(ctx, "msg_child_orphan_summary", "session_child_orphan", "assistant", "child async result", map[string]any{"kind": "chat", "turn_id": "turn_child_orphan"}); err != nil {
 		t.Fatalf("seed child summary message: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_child_orphan")
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
@@ -6114,7 +6114,7 @@ func TestAsyncSubTurnOrphanHandlingPersistsParentNotice(t *testing.T) {
 func TestBroadcastConcurrentUnsubscribeDoesNotPanic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	sessionID := "session_broadcast_race"
 	ch := engine.Subscribe(sessionID)
 
@@ -6148,7 +6148,7 @@ func TestBroadcastConcurrentUnsubscribeDoesNotPanic(t *testing.T) {
 func TestUnsubscribeIsIdempotent(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	sessionID := "session_unsub_idempotent"
 	ch := engine.Subscribe(sessionID)
 	engine.Unsubscribe(sessionID, ch)
@@ -6184,7 +6184,7 @@ func TestGracefulParentFinishCancelsOnlyNonCriticalChildSubTurns(t *testing.T) {
 	if _, err := s.CreateSubTurn(ctx, parent.ID, "session_parent_graceful_cancel", "turn_child_critical", "session_child_critical", "async", 1, map[string]any{"intent": "prompt", "subturn_critical": true}); err != nil {
 		t.Fatalf("create critical subturn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	noncriticalCancelled := 0
 	criticalCancelled := 0
 	runnerA := engine.runner("session_child_noncritical")
@@ -6251,7 +6251,7 @@ func TestHardAbortParentCancelsDescendantSubTurns(t *testing.T) {
 	if _, err := s.CreateSubTurn(ctx, child.ID, "session_child_abort_cancel", "turn_grandchild_abort_cancel", "session_grandchild_abort_cancel", "async", 2, map[string]any{"intent": "prompt"}); err != nil {
 		t.Fatalf("create grandchild subturn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	childCancelled := 0
 	grandchildCancelled := 0
 	runnerChild := engine.runner("session_child_abort_cancel")
@@ -6306,7 +6306,7 @@ func TestTimeoutParentCancelsCriticalChildSubTurns(t *testing.T) {
 	if _, err := s.CreateSubTurn(ctx, parent.ID, "session_parent_timeout_cancel", child.ID, "session_child_timeout_cancel", "async", 1, map[string]any{"intent": "prompt", "subturn_critical": true}); err != nil {
 		t.Fatalf("create critical child subturn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	cancelled := 0
 	runnerChild := engine.runner("session_child_timeout_cancel")
 	runnerChild.mu.Lock()
@@ -6346,7 +6346,7 @@ func TestSubmitPromptWithParentTurnInheritsEffectiveTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	res, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_parent_tools_inherit", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID})
 	if err != nil {
 		t.Fatalf("submit child turn: %v", err)
@@ -6375,7 +6375,7 @@ func TestSubmitPromptWithParentTurnRestrictsToolsToSubset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	res, err := engine.SubmitPrompt(ctx, RunInput{SessionID: "session_parent_tools_subset", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID, Metadata: map[string]any{"subturn_tools": []string{"read", "write"}}})
 	if err != nil {
 		t.Fatalf("submit restricted child turn: %v", err)
@@ -6404,7 +6404,7 @@ func TestSubmitPromptWithParentTurnRejectsRestrictedToolOutsideParentSet(t *test
 	if err != nil {
 		t.Fatalf("create parent turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	_, err = engine.SubmitPrompt(ctx, RunInput{SessionID: "session_parent_tools_reject", Prompt: "child", Model: "bootstrap", ParentTurnID: parent.ID, Metadata: map[string]any{"subturn_tools": []string{"shell"}}})
 	if err == nil {
 		t.Fatal("expected subturn restricted-tool subset error")
@@ -6424,7 +6424,7 @@ func TestExecuteToolRejectsDisallowedToolForTurn(t *testing.T) {
 	if _, err := s.CreateTurnWithStatus(ctx, "turn_tool_restrict_exec", "session_tool_restrict_exec", "running", "prompt", map[string]any{"intent": "prompt", "effective_tools": []string{"read"}}); err != nil {
 		t.Fatalf("create restricted turn: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := engine.runner("session_tool_restrict_exec")
 	_, err := runner.executeTool(ctx, goai.ToolCall{Name: "write", Arguments: map[string]any{"path": "foo.txt", "content": "hi"}}, "session_tool_restrict_exec", "turn_tool_restrict_exec")
 	if err == nil {
@@ -6465,7 +6465,7 @@ func TestNextRepeatedToolFailureCount(t *testing.T) {
 func TestHookNameAliasesMapToCanonicalPhases(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 
 	calledBeforeLLM := 0
 	if _, err := e.RegisterHook("before_llm", "test", func(ctx context.Context, req HookRequest) (HookResponse, error) {
@@ -6626,7 +6626,7 @@ func TestHookResponseFromScriptDecodesStructuredFields(t *testing.T) {
 func TestTurnAndSessionStateHooksObserveLifecycle(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_hook_state", "HookState", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -6680,7 +6680,7 @@ func TestTurnAndSessionStateHooksObserveLifecycle(t *testing.T) {
 
 func TestAssembleAgentContextFailsWhenMessagesCannotLoad(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_context_load_error", "ContextLoadError", map[string]any{"model": "test-model"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -6700,7 +6700,7 @@ func TestAssembleAgentContextFailsWhenMessagesCannotLoad(t *testing.T) {
 func TestQueuedCancelSessionStateHookCarriesResolvedModel(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_cancel_hook_model", "CancelHook", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -6734,7 +6734,7 @@ func TestQueuedCancelSessionStateHookCarriesResolvedModel(t *testing.T) {
 func TestShellTerminalSessionStateHookCarriesTurnID(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_shell_hook_turn_id", "ShellHook", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -6769,7 +6769,7 @@ func TestShellTerminalSessionStateHookCarriesTurnID(t *testing.T) {
 func TestHookTimeoutPolicyContinue(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	e.runtimeCfg.Hooks.TimeoutMS = 20
 	e.runtimeCfg.Hooks.OnTimeout = "continue"
 	called := 0
@@ -6796,7 +6796,7 @@ func TestHookTimeoutPolicyContinue(t *testing.T) {
 func TestHookErrorPolicyContinue(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	e.runtimeCfg.Hooks.OnError = "continue"
 	called := 0
 	if _, err := e.RegisterHook(HookToolCall, "broken", func(ctx context.Context, req HookRequest) (HookResponse, error) {
@@ -6821,7 +6821,7 @@ func TestHookErrorPolicyContinue(t *testing.T) {
 func TestHookErrorPolicyReturnsTypedError(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	if _, err := e.RegisterHook(HookToolCall, "broken", func(ctx context.Context, req HookRequest) (HookResponse, error) {
 		return HookResponse{}, errors.New("boom")
 	}); err != nil {
@@ -6857,7 +6857,7 @@ func TestApplyHookDefaultsCompat(t *testing.T) {
 func TestEmitHookPersistsHookInvocationAudit(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_audit", "Audit", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -6893,7 +6893,7 @@ func TestEmitHookPersistsHookInvocationAudit(t *testing.T) {
 func TestHookInvocationAuditPersistsAfterRequestContextCancellation(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_audit_cancel", "AuditCancel", map[string]any{"model": "bootstrap"}); err != nil {
@@ -6926,7 +6926,7 @@ func TestHookInvocationAuditPersistsAfterRequestContextCancellation(t *testing.T
 func TestBeforeProviderRequestCanMutateProviderContext(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_before_llm", "BeforeLLM", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -6979,7 +6979,7 @@ func TestBeforeProviderRequestCanMutateProviderContext(t *testing.T) {
 func TestBeforeProviderRequestMessagePrependIsRequestLocal(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_before_llm_message_only", "BeforeLLMMessageOnly", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7019,7 +7019,7 @@ func TestBeforeProviderRequestMessagePrependIsRequestLocal(t *testing.T) {
 func TestBeforeProviderRequestCanReplaceRawProviderPayload(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_before_llm_payload", "BeforeLLMPayload", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7070,7 +7070,7 @@ func TestBeforeProviderRequestCanReplaceRawProviderPayload(t *testing.T) {
 func TestAfterProviderResponseReceivesObservedStatusAndHeaders(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_after_llm", "AfterLLM", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7134,7 +7134,7 @@ func TestAfterProviderResponseReceivesObservedStatusAndHeaders(t *testing.T) {
 func TestToolCallHookCanMutateArgumentsDuringExecution(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_tool_mutate", "ToolMutate", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7179,7 +7179,7 @@ func TestToolCallHookCanMutateArgumentsDuringExecution(t *testing.T) {
 func TestToolCallHookCanRespondWithoutExecutingTool(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_tool_respond", "ToolRespond", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7252,7 +7252,7 @@ func TestToolCallHookCanRespondWithoutExecutingTool(t *testing.T) {
 func TestApproveToolHookCanDenyExecution(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_tool_deny", "ToolDeny", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7318,7 +7318,7 @@ func TestApproveToolHookCanDenyExecution(t *testing.T) {
 func TestHookAbortSemanticsAbortTurnDuringToolCall(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_hook_abort", "HookAbort", map[string]any{"model": "bootstrap"}); err != nil {
 		t.Fatalf("create session: %v", err)
@@ -7372,7 +7372,7 @@ done
 	}
 	s := openTestStore(t)
 	defer s.Close()
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{WorkspaceRoot: root, DefaultModel: "bootstrap", Agents: config.AgentsConfig{List: []config.AgentConfig{{ID: "agent", Default: true, Model: "bootstrap"}}}}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{WorkspaceRoot: root, DefaultModel: "bootstrap", Agents: config.AgentsConfig{List: []config.AgentConfig{{ID: "agent", Default: true, Model: "bootstrap"}}}}, "")
 	defer e.Close()
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_process_hook", "ProcessHook", map[string]any{"model": "bootstrap"}); err != nil {
@@ -7450,7 +7450,7 @@ done
 func TestBroadcastPublishesNormalizedTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "turn.*", topics.SubscribeOptions{Buffer: 4})
@@ -7474,7 +7474,7 @@ func TestBroadcastPublishesNormalizedTopic(t *testing.T) {
 func TestConnectivityBusBridgesIntoTopics(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	defer engine.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -7508,7 +7508,7 @@ func TestConnectivityBusBridgesIntoTopics(t *testing.T) {
 func TestEngineCloseStopsConnectivityTopicBridge(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "connectivity.*", topics.SubscribeOptions{Buffer: 4})
@@ -7531,7 +7531,7 @@ func TestEngineCloseStopsConnectivityTopicBridge(t *testing.T) {
 func TestRecordExtensionPublishesExtensionTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "extension.*", topics.SubscribeOptions{Buffer: 4})
@@ -7555,7 +7555,7 @@ func TestRecordExtensionPublishesExtensionTopic(t *testing.T) {
 func TestSteeringBroadcastEventsMapToSessionSteeringTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "session.steering", topics.SubscribeOptions{Buffer: 16})
@@ -7581,7 +7581,7 @@ func TestSteeringBroadcastEventsMapToSessionSteeringTopic(t *testing.T) {
 func TestEmitHookPublishesRuntimeHookTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.hook", topics.SubscribeOptions{Buffer: 8})
@@ -7610,7 +7610,7 @@ func TestEmitHookPublishesRuntimeHookTopic(t *testing.T) {
 func TestEmitHookPublishesRuntimeHookErrorTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.hook", topics.SubscribeOptions{Buffer: 8})
@@ -7640,7 +7640,7 @@ func TestEmitHookPublishesRuntimeHookErrorTopic(t *testing.T) {
 func TestPublishRuntimeHookDecisionEventPublishesRuntimeHookTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.hook", topics.SubscribeOptions{Buffer: 8, SessionID: "session_hook_decision"})
@@ -7674,7 +7674,7 @@ func TestPublishRuntimeHookDecisionEventPublishesRuntimeHookTopic(t *testing.T) 
 func TestPublishRuntimeTurnEventPublishesRuntimeTurnTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 8})
@@ -7711,7 +7711,7 @@ func TestPublishRuntimeTurnEventPublishesRuntimeTurnTopic(t *testing.T) {
 func TestPublishRuntimeSessionEventPublishesRuntimeSessionTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 8})
@@ -7748,7 +7748,7 @@ func TestPublishRuntimeSessionEventPublishesRuntimeSessionTopic(t *testing.T) {
 func TestPublishRuntimeTurnEventPreservesCanonicalFields(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 8, SessionID: "session_turn_topic"})
@@ -7772,7 +7772,7 @@ func TestPublishRuntimeTurnEventPreservesCanonicalFields(t *testing.T) {
 func TestPublishRuntimeSessionEventPreservesCanonicalFields(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 8, SessionID: "session_state_topic"})
@@ -7796,7 +7796,7 @@ func TestPublishRuntimeSessionEventPreservesCanonicalFields(t *testing.T) {
 func TestPublishRuntimeToolEventPublishesRuntimeToolTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.tool", topics.SubscribeOptions{Buffer: 8})
@@ -7833,7 +7833,7 @@ func TestPublishRuntimeToolEventPublishesRuntimeToolTopic(t *testing.T) {
 func TestPublishRuntimeToolEventPreservesCanonicalFields(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.tool", topics.SubscribeOptions{Buffer: 8, SessionID: "session_tool_topic"})
@@ -7857,7 +7857,7 @@ func TestPublishRuntimeToolEventPreservesCanonicalFields(t *testing.T) {
 func TestPublishRuntimeDispatcherEventPublishesRuntimeAndAggregateTopics(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.dispatcher", topics.SubscribeOptions{Buffer: 8})
@@ -7888,7 +7888,7 @@ func TestPublishRuntimeDispatcherEventPublishesRuntimeAndAggregateTopics(t *test
 func TestPublishRuntimeInboundWorkEventPreservesCanonicalFields(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.inbound_work", topics.SubscribeOptions{Buffer: 8, SessionID: "session_inbound_topic"})
@@ -7929,7 +7929,7 @@ func TestPublishRuntimeInboundWorkEventPreservesCanonicalFields(t *testing.T) {
 func TestEmitTurnStateHookPublishesRuntimeTurnStateTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -7951,7 +7951,7 @@ func TestEmitTurnStateHookPublishesRuntimeTurnStateTopic(t *testing.T) {
 func TestEmitSessionStateHookPublishesRuntimeSessionStateTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -7973,7 +7973,7 @@ func TestEmitSessionStateHookPublishesRuntimeSessionStateTopic(t *testing.T) {
 func TestHookOnlyStateEmittersDoNotPublishGenericRuntimeTopics(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -8000,7 +8000,7 @@ func TestHookOnlyStateEmittersDoNotPublishGenericRuntimeTopics(t *testing.T) {
 func TestFinishTurnStoresTerminalSystemMessageAsSystemRole(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_system_role", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8037,7 +8037,7 @@ func TestFinishTurnStoresTerminalSystemMessageAsSystemRole(t *testing.T) {
 func TestFinishTurnAbortedBroadcastsSystemMessageToTurnResponseTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_abort_broadcast", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8070,7 +8070,7 @@ func TestFinishTurnAbortedBroadcastsSystemMessageToTurnResponseTopic(t *testing.
 func TestFinishTurnCompletedPublishesCompletedRuntimeTopics(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_completed", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8109,7 +8109,7 @@ func TestFinishTurnCompletedPublishesCompletedRuntimeTopics(t *testing.T) {
 func TestFinishTurnOKPublishesCompletedMetadataOnTurnAndSession(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_ok", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8148,7 +8148,7 @@ func TestFinishTurnOKPublishesCompletedMetadataOnTurnAndSession(t *testing.T) {
 func TestFinishTurnFailedPreservesFailureKindAcrossTerminalSurfaces(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_failed", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8205,7 +8205,7 @@ func TestFinishTurnFailedPreservesFailureKindAcrossTerminalSurfaces(t *testing.T
 func TestFinishTurnAbortedPreservesFailureKindAcrossTerminalSurfaces(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_aborted", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8244,7 +8244,7 @@ func TestFinishTurnAbortedPreservesFailureKindAcrossTerminalSurfaces(t *testing.
 func TestFinishTurnCancelledKeepsFailureKindEmptyAcrossTerminalSurfaces(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	runner := &sessionRunner{store: s, engine: engine}
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "session_finish_cancelled", "Test", map[string]any{"status": "running"}); err != nil {
@@ -8283,7 +8283,7 @@ func TestFinishTurnCancelledKeepsFailureKindEmptyAcrossTerminalSurfaces(t *testi
 func TestPublishRuntimeRoutingEventUsesExpectedSessionScope(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	decisionCh, unsubDecision := engine.Topics().Subscribe(ctx, "runtime.routing", topics.SubscribeOptions{Buffer: 8, SessionID: "session_route_source"})
@@ -8349,7 +8349,7 @@ func TestPublishRuntimeRoutingEventUsesExpectedSessionScope(t *testing.T) {
 func TestPublishRuntimeRoutingEventPreservesCanonicalFields(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "runtime.routing", topics.SubscribeOptions{Buffer: 8, SessionID: "session_route_source"})
@@ -8394,7 +8394,7 @@ func TestPublishRuntimeRoutingEventPreservesCanonicalFields(t *testing.T) {
 func TestSubTurnBroadcastEventsMapToTurnSubTurnTopic(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, unsub := engine.Topics().Subscribe(ctx, "turn.subturn", topics.SubscribeOptions{Buffer: 8})
@@ -8419,7 +8419,7 @@ func TestSubTurnBroadcastEventsMapToTurnSubTurnTopic(t *testing.T) {
 func TestExtensionCommandRegistryPublishesAndInvokes(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ch, unsub := e.Topics().Subscribe(context.Background(), "extension.command", topics.SubscribeOptions{Buffer: 8})
 	defer unsub()
 	registered, err := e.RegisterExtensionCommand(ExtensionCommandSpec{Name: "Demo", Description: "Demo command", Source: "test", Engine: "js"}, func(ctx context.Context, cmd ExtensionCommandContext) (ExtensionCommandResult, error) {
@@ -8472,7 +8472,7 @@ func TestRegisteredWriteToolRecordsScopedInvalidation(t *testing.T) {
 	}
 	defer db.Close()
 	cfg := config.RuntimeConfig{WorkspaceRoot: t.TempDir(), DefaultModel: "test-model"}
-	e := NewWithRuntimeConfig(db, cfg, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, cfg, "")
 	defer e.Close()
 	runner := &sessionRunner{engine: e, store: db}
 	result, err := runner.executeTool(context.Background(), goai.ToolCall{Name: "write", Arguments: map[string]any{"path": "notes/native.md", "content": "registered write"}}, "", "")

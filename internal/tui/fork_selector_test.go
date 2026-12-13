@@ -19,6 +19,13 @@ func TestForkFromEarlierUserMessage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	source, err := c.store.GetSession(ctx, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.engine.ImportSessionContext(ctx, source); err != nil {
+		t.Fatal(err)
+	}
 	c.handleCommand("/fork")
 	if !c.modelMenuOpen || c.modelMenuKind != "fork" || len(c.modelMenuChoices) != 2 || c.modelMenuSelected != 1 {
 		t.Fatalf("selector: open=%v kind=%q choices=%v selected=%d", c.modelMenuOpen, c.modelMenuKind, c.modelMenuChoices, c.modelMenuSelected)

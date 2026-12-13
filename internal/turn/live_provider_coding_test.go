@@ -28,7 +28,7 @@ func TestLiveProviderToolTurnPersistsReply(t *testing.T) {
 	if _, err := s.CreateSession(ctx, sid, sid, map[string]any{"model": model, "status": "idle"}); err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: model, DefaultProvider: "github-copilot", MaxIterations: 3}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: model, DefaultProvider: "github-copilot", MaxIterations: 3}, "")
 	defer e.Close()
 	var calls atomic.Int32
 	if err := e.RegisterTool(tools.RegisteredTool{

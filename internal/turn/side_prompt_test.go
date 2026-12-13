@@ -23,7 +23,7 @@ func TestSidePromptContextNoToolsNoPersistenceAndSessionIsolation(t *testing.T) 
 	db.AddMessage(ctx, "history-a", "side-a", "user", "history alpha", nil)
 	db.AddMessage(ctx, "history-b", "side-b", "user", "other session secret", nil)
 	cfg := config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model", DefaultThinkingLevel: "off", Transport: "sse"}
-	e := NewWithRuntimeConfig(db, cfg, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, cfg, "")
 	defer e.Close()
 	goai.RegisterModel(&goai.Model{Provider: "side-fixture", ID: "model", Api: goai.ApiOpenAICompletions, ContextWindow: 32000})
 	old := streamWithToolsWithHooks
@@ -60,7 +60,7 @@ func TestSidePromptCancellationErrorsAndOutputBounds(t *testing.T) {
 	db := openTestStore(t)
 	defer db.Close()
 	db.CreateSession(context.Background(), "s", "s", nil)
-	e := NewWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model", DefaultThinkingLevel: "off"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model", DefaultThinkingLevel: "off"}, "")
 	defer e.Close()
 	goai.RegisterModel(&goai.Model{Provider: "side-fixture", ID: "model", Api: goai.ApiOpenAICompletions, ContextWindow: 32000})
 	old := streamWithToolsWithHooks
@@ -95,7 +95,7 @@ func TestSidePromptSnapshotSurvivesMainAppendAndAbortAndEngineCloseJoins(t *test
 	if err := db.AddMessage(ctx, "before", "s", "user", "before-side", nil); err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model", DefaultThinkingLevel: "off"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model", DefaultThinkingLevel: "off"}, "")
 	defer e.Close()
 	goai.RegisterModel(&goai.Model{Provider: "side-fixture", ID: "model", Api: goai.ApiOpenAICompletions, ContextWindow: 32000})
 	old := streamWithToolsWithHooks
@@ -194,7 +194,7 @@ func TestSidePromptCompactedContextModelChoiceAndFit(t *testing.T) {
 	if _, err := db.DB().ExecContext(ctx, `insert into context_checkpoints(session_id,version,summary,covered_json,created_at) values('s',1,'sealed summary',?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))`, string(covered)); err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "ignored", DefaultModel: "model"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "ignored", DefaultModel: "model"}, "")
 	defer e.Close()
 	high := "high"
 	goai.RegisterModel(&goai.Model{Provider: "side-choice", ID: "reasoner", Api: goai.ApiOpenAICompletions, ContextWindow: 8000, Reasoning: true, ThinkingLevelMap: map[goai.ModelThinkingLevel]*string{"high": &high}})
@@ -227,7 +227,7 @@ func TestSidePromptIncompleteAndFailedFinalResponse(t *testing.T) {
 	db := openTestStore(t)
 	defer db.Close()
 	db.CreateSession(context.Background(), "s", "s", nil)
-	e := NewWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model"}, "")
 	defer e.Close()
 	goai.RegisterModel(&goai.Model{Provider: "side-fixture", ID: "model", Api: goai.ApiOpenAICompletions, ContextWindow: 32000})
 	old := streamWithToolsWithHooks
@@ -257,7 +257,7 @@ func TestSidePromptMediaBoundBeforeProjection(t *testing.T) {
 	if err := db.AddMessage(ctx, "m", "s", "user", "image", map[string]any{"media": []any{map[string]any{"media_id": media.ID}}}); err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(db, config.RuntimeConfig{DefaultProvider: "side-fixture", DefaultModel: "model"}, "")
 	defer e.Close()
 	if _, err := e.RunSidePrompt(ctx, "s", "q", "", nil); err == nil || !strings.Contains(err.Error(), "context exceeds limit") {
 		t.Fatal(err)

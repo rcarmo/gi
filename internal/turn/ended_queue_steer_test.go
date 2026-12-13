@@ -37,7 +37,7 @@ func TestQueueSteerEndedRunLaunchesSameRowOnce(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	seedEndedQueueSteer(t, s)
 	if err := e.SteerQueuedTurn(ctx, "a", "q", "old"); err != nil {
@@ -75,7 +75,7 @@ func TestQueueSteerEndedRunFencesClaimAndReturnedRows(t *testing.T) {
 			ctx := context.Background()
 			s := openTestStore(t)
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			seedEndedQueueSteer(t, s)
 			observed := "old"
@@ -132,11 +132,13 @@ func TestQueueSteerEndedRunPersistenceFailureCanRetry(t *testing.T) {
 			ctx := context.Background()
 			s := openTestStore(t)
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			seedEndedQueueSteer(t, s)
 			if fault == "launch" {
-				e.beforeLaunchSessionStateErrorHook = func(context.Context, string, string) error { return errors.New("injected launch failure") }
+				e.beforeLaunchSessionStateErrorHook = func(context.Context, string, string) error {
+					return errors.New("injected launch failure")
+				}
 			} else {
 				if _, err := s.DB().Exec(`create trigger fail_ended_prompt before insert on messages begin select raise(abort,'injected persistence failure');end`); err != nil {
 					t.Fatal(err)

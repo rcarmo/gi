@@ -39,7 +39,7 @@ func TestParentTerminalWaitsForRequiredChildHosts(t *testing.T) {
 	for _, outcome := range []string{"completed", "failed", "cancelled", "cancel_during_join"} {
 		t.Run(outcome, func(t *testing.T) {
 			s := openChildJoinStore(t)
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			ctx := context.Background()
 			started := map[string]chan struct{}{}
 			cancelled := map[string]chan struct{}{}
@@ -201,7 +201,7 @@ func TestParentTerminalWaitsForRequiredChildHosts(t *testing.T) {
 }
 func TestFailedTerminalStageRetainsClaimWithoutLiveHost(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	defer s.Close()
 	defer e.Close()
@@ -243,7 +243,7 @@ func TestFailedTerminalStageRetainsClaimWithoutLiveHost(t *testing.T) {
 
 func TestCancelCannotReopenTerminalDuringObserverJoin(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	release := make(chan struct{})
 	observed := make(chan struct{})
@@ -285,7 +285,7 @@ func TestCancelCannotReopenTerminalDuringObserverJoin(t *testing.T) {
 
 func TestUnownedChildWithoutReceiptKeepsParentCheckpoint(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	release := make(chan struct{})
 	var once sync.Once
@@ -341,7 +341,7 @@ func TestUnownedChildWithoutReceiptKeepsParentCheckpoint(t *testing.T) {
 }
 func TestChildJoinRejectsOwnershipCycle(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer s.Close()
 	defer e.Close()
 	ctx := context.Background()
@@ -366,7 +366,7 @@ func TestChildJoinRejectsOwnershipCycle(t *testing.T) {
 
 func TestParentJoinsQueuedSameSessionChildWithoutLaunchingIt(t *testing.T) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	release := make(chan struct{})
 	started := make(chan struct{})

@@ -18,7 +18,7 @@ func TestProviderRetryCloseQueuesCheckpointWithoutAbortOrLifecycleReplay(t *test
 	defer s.Close()
 	delay, retries := 500, 1
 	cfg := config.RuntimeConfig{DefaultModel: "test/provider", Retry: config.ProviderRetrySettings{BaseDelayMS: &delay, MaxRetries: &retries}}
-	e := NewWithRuntimeConfig(s, cfg, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, cfg, "")
 	defer e.Close()
 	var calls, starts, ends atomic.Int32
 	withStreamWithToolsHookStub(t, func(context.Context, string, *goai.Context, func(map[string]any), *inference.StreamHooks) (*inference.StreamResult, error) {
@@ -65,7 +65,7 @@ func TestProviderRetryCloseQueuesCheckpointWithoutAbortOrLifecycleReplay(t *test
 	if calls.Load() != 1 || starts.Load() != 1 || ends.Load() != 0 {
 		t.Fatal("shutdown ran lifecycle or provider", calls.Load(), starts.Load(), ends.Load())
 	}
-	resumed := NewWithRuntimeConfig(s, cfg, "")
+	resumed := newLegacyTestEngineWithRuntimeConfig(s, cfg, "")
 	defer resumed.Close()
 	if calls.Load() != 1 {
 		t.Fatal("constructor dispatched checkpoint")

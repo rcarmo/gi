@@ -13,7 +13,7 @@ import (
 func TestProviderLoopRecordsContextFromActualResultUsage(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	session, err := s.CreateSession(ctx, "loop-context", "Loop", nil)
@@ -41,7 +41,7 @@ func TestProviderRequestContextMeasurementIsNotCumulativeTurnUsage(t *testing.T)
 	s := openTestStore(t)
 	defer s.Close()
 	ctx := context.Background()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "context-origin", "Context", nil); err != nil {
 		t.Fatal(err)

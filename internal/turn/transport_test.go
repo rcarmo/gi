@@ -25,7 +25,7 @@ func TestConfiguredTransportReachesMainTurnAndCompaction(t *testing.T) {
 		seen <- h.Transport
 		return &inference.StreamResult{Text: "done", Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultProvider: "transport-fixture", DefaultModel: "model", DefaultThinkingLevel: "off", Transport: "sse"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultProvider: "transport-fixture", DefaultModel: "model", DefaultThinkingLevel: "off", Transport: "sse"}, "")
 	defer e.Close()
 	turn, err := e.SubmitPrompt(ctx, RunInput{SessionID: "transport-session", Prompt: "hello", Model: "transport-fixture/model"})
 	if err != nil {

@@ -16,7 +16,7 @@ func TestCloseBarrierWaitsForCancellationIgnoringProvider(t *testing.T) {
 	for _, concurrent := range []bool{false, true} {
 		t.Run(map[bool]string{false: "past-grace", true: "concurrent-close"}[concurrent], func(t *testing.T) {
 			s := openTestStore(t)
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			ctx := context.Background()
 			release := make(chan struct{})
 			var releaseOnce sync.Once
@@ -104,7 +104,7 @@ func TestCloseBarrierWaitsForCancellationIgnoringProvider(t *testing.T) {
 
 func TestCloseBarrierWaitsForCancellationIgnoringTool(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	release := make(chan struct{})
 	var once sync.Once

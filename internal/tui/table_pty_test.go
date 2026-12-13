@@ -13,7 +13,6 @@ import (
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/inference"
 	"github.com/rcarmo/gi/internal/store"
-	"github.com/rcarmo/gi/internal/turn"
 	goai "github.com/rcarmo/go-ai"
 )
 
@@ -84,7 +83,7 @@ func TestMarkdownTablePTYFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	engine := turn.NewWithRuntimeConfig(s, cfg, cfg.SystemPrompt)
+	engine := openFixtureDurableEngine(t, s, cfg, cfg.SystemPrompt)
 	defer engine.Close()
 	if err = runWithEngineMode(s, engine, cfg, os.Getenv("GI_TABLE_PTY_MODE") == "regular"); err != nil {
 		t.Fatal(err)

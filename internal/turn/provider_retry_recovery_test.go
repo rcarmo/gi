@@ -115,12 +115,15 @@ func TestProviderRetryRecoveryFreshContinuationWithoutLifecycleOrToolReplay(t *t
 				}
 				return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "resumed answer"}}, Usage: &goai.Usage{Output: 2}}}, nil
 			})
-			e := NewWithRuntimeConfig(s, config.Load(root), "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 			defer e.Close()
 			if requests.Load() != 0 {
 				t.Fatal("constructor dispatched before runtime-ready barrier")
 			}
-			e.beforeSetupErrorHook = func(context.Context, string, string) error { setups.Add(1); return errors.New("must not rerun setup") }
+			e.beforeSetupErrorHook = func(context.Context, string, string) error {
+				setups.Add(1)
+				return errors.New("must not rerun setup")
+			}
 			if err := e.RegisterTool(tools.RegisteredTool{Name: "completed_effect", Description: "current definition", Parameters: json.RawMessage(`{"type":"object","properties":{}}`), Executor: func(context.Context, tools.ToolRuntime, goai.ToolCall) (string, error) {
 				toolCalls.Add(1)
 				if mode == "failure-loop" {
@@ -212,7 +215,10 @@ func TestProviderRetryRecoveryFreshContinuationWithoutLifecycleOrToolReplay(t *t
 
 func TestProviderRetryRecoveredAttemptBudget(t *testing.T) {
 	var requests, waits int
-	_, err := retryProviderRequestDynamicFrom(context.Background(), func() config.ProviderRetryPolicy { return config.ProviderRetryPolicy{Enabled: true, MaxRetries: 3} }, 2, func() (*inference.StreamResult, error, bool) { requests++; return nil, errors.New("HTTP 503"), false }, func(attempt int, _ time.Duration, _ string) (time.Time, error) {
+	_, err := retryProviderRequestDynamicFrom(context.Background(), func() config.ProviderRetryPolicy { return config.ProviderRetryPolicy{Enabled: true, MaxRetries: 3} }, 2, func() (*inference.StreamResult, error, bool) {
+		requests++
+		return nil, errors.New("HTTP 503"), false
+	}, func(attempt int, _ time.Duration, _ string) (time.Time, error) {
 		waits++
 		if attempt != 3 {
 			t.Error("attempt reset", attempt)
@@ -235,7 +241,7 @@ func TestProviderRetryRestoreDoesNotReadSettingsBeforeDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := openChildJoinStore(t)
-	e := NewWithRuntimeConfig(s, config.Load(root), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 	defer e.Close()
 	if err := os.WriteFile(settings, []byte(`{"retry":`), 0600); err != nil {
 		t.Fatal(err)

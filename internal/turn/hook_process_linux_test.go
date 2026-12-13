@@ -59,7 +59,7 @@ done
 				t.Fatal(err)
 			}
 			s := openTestStore(t)
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer s.Close()
 			defer e.Close()
 			unregister, err := e.registerProcessHook(root, scripting.EventHookSpec{Name: HookToolCall, Engine: "process", Command: scriptPath})

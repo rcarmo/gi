@@ -13,7 +13,7 @@ func TestPlanToolPublishesAndSavedPlanEntersContextSeparately(t *testing.T) {
 	db := openTestStore(t)
 	defer db.Close()
 	db.CreateSession(t.Context(), "s", "s", nil)
-	engine := New(db)
+	engine := newLegacyTestEngine(db)
 	defer engine.Close()
 	events := engine.Subscribe("s")
 	defer engine.Unsubscribe("s", events)

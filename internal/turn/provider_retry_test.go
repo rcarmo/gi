@@ -76,7 +76,7 @@ func TestProviderHeaderTimeoutRetriesWithinSameTurnAndPersistsStatus(t *testing.
 	s := openTestStore(t)
 	defer s.Close()
 	zero, retries := 1, 3
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/provider", Retry: config.ProviderRetrySettings{BaseDelayMS: &zero, MaxRetries: &retries}}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/provider", Retry: config.ProviderRetrySettings{BaseDelayMS: &zero, MaxRetries: &retries}}, "")
 	defer e.Close()
 	calls := 0
 	withStreamWithToolsHookStub(t, func(ctx context.Context, model string, c *goai.Context, broadcast func(map[string]any), hooks *inference.StreamHooks) (*inference.StreamResult, error) {
@@ -148,7 +148,7 @@ func TestProviderRetryActivitySnapshotAndCancelWait(t *testing.T) {
 	defer s.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "retry-snapshot", "snapshot", nil); err != nil {
 		t.Fatal(err)
@@ -204,7 +204,7 @@ func TestProviderRetryExhaustionEmitsOneDurableFailure(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	zero, max := 1, 3
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{BaseDelayMS: &zero, MaxRetries: &max}}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{BaseDelayMS: &zero, MaxRetries: &max}}, "")
 	defer e.Close()
 	calls := 0
 	withStreamWithToolsHookStub(t, func(ctx context.Context, _ string, _ *goai.Context, broadcast func(map[string]any), _ *inference.StreamHooks) (*inference.StreamResult, error) {
@@ -296,7 +296,7 @@ func TestProviderRetryCancelStopsRealTurnWithoutAnotherRequest(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
 	delay := 60000
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{BaseDelayMS: &delay}}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{BaseDelayMS: &delay}}, "")
 	defer e.Close()
 	var calls atomic.Int32
 	withStreamWithToolsHookStub(t, func(context.Context, string, *goai.Context, func(map[string]any), *inference.StreamHooks) (*inference.StreamResult, error) {
@@ -384,7 +384,7 @@ func TestProviderRetryReturnedPartialWithoutDeltasDoesNotReplay(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			s := openChildJoinStore(t)
 			zero := 0
-			e := NewWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{BaseDelayMS: &zero, MaxAgentDelayMS: &zero}}, "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{BaseDelayMS: &zero, MaxAgentDelayMS: &zero}}, "")
 			defer e.Close()
 			var calls atomic.Int32
 			withStreamWithToolsStub(t, func(context.Context, string, *goai.Context, func(map[string]any)) (*inference.StreamResult, error) {
@@ -431,7 +431,7 @@ func TestProviderRetryReturnedPartialWithoutDeltasDoesNotReplay(t *testing.T) {
 func TestProviderRetryExplicitZeroAndOneHundredRetriesUseDistinctReceipts(t *testing.T) {
 	s := openChildJoinStore(t)
 	zero, retries := 0, 100
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{MaxRetries: &retries, BaseDelayMS: &zero, MaxAgentDelayMS: &zero}}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{Retry: config.ProviderRetrySettings{MaxRetries: &retries, BaseDelayMS: &zero, MaxAgentDelayMS: &zero}}, "")
 	defer e.Close()
 	var calls atomic.Int32
 	withStreamWithToolsStub(t, func(context.Context, string, *goai.Context, func(map[string]any)) (*inference.StreamResult, error) {

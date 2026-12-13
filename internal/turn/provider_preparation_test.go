@@ -34,7 +34,7 @@ func TestProviderRetryFreshCommittedPreparationAndSubsequentToolPhase(t *testing
 	}
 	s := openTestStore(t)
 	t.Cleanup(func() { s.Close() })
-	e := NewWithRuntimeConfig(s, config.Load(root), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 	t.Cleanup(func() { e.Close() })
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "A", "A", map[string]any{"model": "fresh-test/old", "selected_model": "fresh-test/old"}); err != nil {
@@ -206,7 +206,7 @@ func TestProviderRetryReloadsPolicyAfterCommittedFailure(t *testing.T) {
 			}
 			s := openTestStore(t)
 			t.Cleanup(func() { s.Close() })
-			e := NewWithRuntimeConfig(s, config.Load(root), "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 			t.Cleanup(func() { e.Close() })
 			ctx := context.Background()
 			if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {

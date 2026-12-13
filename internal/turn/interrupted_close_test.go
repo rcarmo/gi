@@ -43,7 +43,7 @@ func TestInterruptedCloseJoinsThenHoldsWithoutAbortOrReplay(t *testing.T) {
 				}
 				return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonToolUse, Content: []goai.ContentBlock{{Type: "toolCall", ID: "wire", Name: "held", Arguments: map[string]any{}}}}}, nil
 			})
-			e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
 			defer e.Close()
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
@@ -156,7 +156,7 @@ func TestInterruptedCloseJoinsThenHoldsWithoutAbortOrReplay(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			observer := New(s)
+			observer := newLegacyTestEngine(s)
 			defer observer.Close()
 			if err = observer.ResumeInterruptedWork(ctx); err != nil {
 				t.Fatal(err)
@@ -223,7 +223,7 @@ func TestInterruptedClosePreservesExplicitUserCancellation(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
 	defer e.Close()
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -308,7 +308,7 @@ func TestInterruptedCloseRecoveryNeverRequeuesSetupOrCompaction(t *testing.T) {
 			if _, err := s.DB().Exec(`update session_active_turns set updated_at='2000-01-01T00:00:00Z' where session_id='A'`); err != nil {
 				t.Fatal(err)
 			}
-			e := NewWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.RuntimeConfig{DefaultModel: "test/model"}, "")
 			defer e.Close()
 			if err := e.ResumeInterruptedWork(ctx); err != nil {
 				t.Fatal(err)

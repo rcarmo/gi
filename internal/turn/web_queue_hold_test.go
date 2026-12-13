@@ -16,7 +16,7 @@ func TestWebQueueHoldStopDoesNotPauseFIFO(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := s.CreateSession(ctx, "a", "test", nil); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestWebQueueHoldLegacyCrashRecoveryClearsObsoleteHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err = e.recoverInterruptedTurns(ctx, "held"); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestWebQueueHoldLegacyIdleQueueAutomaticallyStartsOnUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	waitForCondition(t, 3*time.Second, func() bool { q, _ := s.GetTurn(ctx, "q"); return q.Status == "completed" }, "idle legacy queue automatically continues")
 	ids, err := s.LegacyStopQueueHandoffs(ctx)

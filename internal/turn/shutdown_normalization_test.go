@@ -19,7 +19,7 @@ func TestNormalizeSessionStateAfterEngineCloseDoesNotUseNilContext(t *testing.T)
 	if _, err := s.CreateSession(ctx, sid, sid, map[string]any{"status": "running", "active_turn_id": "held"}); err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	if err := e.Close(); err != nil {
 		t.Fatal(err)
 	}

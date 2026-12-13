@@ -19,7 +19,7 @@ func TestAgentLoopValidatesTerminalBeforeToolExecutionOrSuccess(t *testing.T) {
 				ctx := context.Background()
 				s := openTestStore(t)
 				defer s.Close()
-				e := New(s)
+				e := newLegacyTestEngine(s)
 				defer e.Close()
 				inference.Init()
 				model := "terminal-contract/fixture"

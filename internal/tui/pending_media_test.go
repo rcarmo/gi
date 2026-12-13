@@ -24,7 +24,7 @@ func pendingMediaChat(t *testing.T) *chatTUI {
 		t.Fatal(err)
 	}
 	cfg := config.RuntimeConfig{WorkspaceRoot: root, DefaultModel: "bootstrap", AssistantName: "Test", UserName: "User"}
-	e := turn.NewWithRuntimeConfig(s, cfg, "")
+	e := openFixtureDurableEngine(t, s, cfg, "")
 	c := &chatTUI{store: s, engine: e, cfg: cfg, stickToBottom: true, draftLineIndex: -1}
 	c.ensureInput()
 	if _, _, err := s.ResolveOrCreateMainSessionFromAllocation(context.Background(), store.ResolveOrCreateSessionFromAllocationInput{ID: "A", Title: "@A", State: map[string]any{"model": "bootstrap", "status": "idle"}, Allocation: gisession.AllocateDefaultSession("agent", "agent", "gi", "default")}); err != nil {

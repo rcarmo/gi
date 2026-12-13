@@ -15,7 +15,7 @@ func TestShellTurnPublishesTerminalRuntimeTopics(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_shell_topics", "Shell", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnTopicCh, unsubTurn := engine.Topics().Subscribe(ctx, "runtime.turn", topics.SubscribeOptions{Buffer: 16, SessionID: "session_shell_topics"})
 	defer unsubTurn()
 	sessionTopicCh, unsubSession := engine.Topics().Subscribe(ctx, "runtime.session", topics.SubscribeOptions{Buffer: 16, SessionID: "session_shell_topics"})
@@ -74,7 +74,7 @@ func TestShellCancelBroadcastsSystemMessageToTurnResponseTopic(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_shell_cancel_topics", "Shell", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnResponseCh, unsub := engine.Topics().Subscribe(ctx, "turn.response", topics.SubscribeOptions{Buffer: 16, SessionID: "session_shell_cancel_topics"})
 	defer unsub()
 	setupEntered := make(chan struct{})
@@ -142,7 +142,7 @@ func TestShellFailureBroadcastsSystemMessageToTurnResponseTopic(t *testing.T) {
 	if _, err := s.CreateSession(ctx, "session_shell_failure_topics", "Shell", map[string]any{"model": "bootstrap", "status": "idle"}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	engine := New(s)
+	engine := newLegacyTestEngine(s)
 	turnResponseCh, unsub := engine.Topics().Subscribe(ctx, "turn.response", topics.SubscribeOptions{Buffer: 16, SessionID: "session_shell_failure_topics"})
 	defer unsub()
 	t.Setenv("PATH", "")

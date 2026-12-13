@@ -35,7 +35,7 @@ func mcpTestEngine(t *testing.T) (*Engine, *mcptest.Server) {
 		t.Fatal(cfg.Errors)
 	}
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	e.enableMCPWith(gimcp.NewManager(cfg, t.TempDir(), ""))
 	e.awaitDirectMCPTools(context.Background())
@@ -155,7 +155,7 @@ func TestMCPToolListChangeReregisters(t *testing.T) {
 // and other namespaces are kept.
 func TestMCPOutputRetention(t *testing.T) {
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	for _, f := range []struct{ ns, path string }{{mcpOutputNamespace, "s/old.txt"}, {mcpOutputNamespace, "s/new.txt"}, {"skills", "keep.md"}} {
@@ -255,7 +255,7 @@ func toolSearchEngine(t *testing.T) (*Engine, *mcptest.Server) {
 		t.Fatal(err)
 	}
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	e.enableMCPWith(gimcp.NewManager(gimcp.LoadConfig(path, "", false), t.TempDir(), ""))
 	deadline := time.Now().Add(5 * time.Second)
@@ -415,7 +415,7 @@ func TestMCPStartupProblemReport(t *testing.T) {
 		t.Fatal(cfg.Errors)
 	}
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	e.enableMCPWith(gimcp.NewManager(cfg, t.TempDir(), ""))
 	deadline := time.Now().Add(10 * time.Second)
@@ -450,7 +450,7 @@ func TestMCPDirectWaitOnlyOnce(t *testing.T) {
 	mcpDirectWait = 200 * time.Millisecond
 	t.Cleanup(func() { mcpDirectWait = old })
 	s := openTestStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	// Registered after the engine, so its held connections close first: the
 	// SDK's best-effort cancellation notice to a hung server would otherwise

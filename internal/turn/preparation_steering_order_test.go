@@ -45,7 +45,7 @@ func TestNativeSteeringDuringNextRequestPreparation(t *testing.T) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "answer"}}}}, nil
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	if _, err := e.RegisterHook(HookContext, "preparation-gate", func(ctx context.Context, req HookRequest) (HookResponse, error) {
 		if req.Iteration == 2 {

@@ -22,7 +22,7 @@ func heldRetryFixture(t *testing.T) (*Engine, *store.Store, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	ctx := context.Background()
 	if _, err = s.CreateSession(ctx, "A", "A", nil); err != nil {
@@ -64,7 +64,7 @@ func TestRetryHeldGuardConcurrentClientsAdmitOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer otherStore.Close()
-	other := New(otherStore)
+	other := newLegacyTestEngine(otherStore)
 	defer other.Close()
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -310,7 +310,7 @@ func TestRetryHeldGuardConcurrentObserverCannotResolveRollbackableSubturn(t *tes
 		t.Fatal(err)
 	}
 	defer otherStore.Close()
-	other := New(otherStore)
+	other := newLegacyTestEngine(otherStore)
 	defer other.Close()
 	inserted := make(chan struct{})
 	release := make(chan struct{})
@@ -386,7 +386,7 @@ func TestRetryHeldGuardMissingSubmissionAuditRecoversAtomicAdmissionAfterReopen(
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	recovery := New(reopened)
+	recovery := newLegacyTestEngine(reopened)
 	defer recovery.Close()
 	for _, trigger := range []string{"lose_retry_audit"} {
 		if _, err = reopened.DB().Exec(`DROP TRIGGER ` + trigger); err != nil {

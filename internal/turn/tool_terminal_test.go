@@ -15,7 +15,7 @@ func TestToolTerminalCancellationAndResultAbortPersistOccurrence(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			s := openTestStore(t)
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
@@ -133,7 +133,7 @@ func TestToolTerminalCancellationAndResultAbortPersistOccurrence(t *testing.T) {
 func TestToolTerminalHookResponseCannotFinishPriorLegacyCall(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
 		t.Fatal(err)

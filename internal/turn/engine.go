@@ -44,11 +44,14 @@ import (
 
 type Engine struct {
 	durableRegistry                   *durable.Registry
-	legacy                            *legacyFixtureRuntime
 	durableCodemode                   *durable.QuickJSSandbox
 	durable                           *turnruntime.Runtime
 	durableViewOnce                   sync.Once
 	durableViewErr                    error
+	fixtureResume                     func(*sessionRunner, *store.Store, string, string, context.Context, context.CancelFunc, *runningTurn) bool
+	fixtureRun                        func(*sessionRunner, context.Context, *store.Store, *preparedTurnRun)
+	fixtureRecover                    func(*Engine, context.Context, string) (bool, error)
+	fixtureSidePrompt                 func(*Engine, context.Context, context.CancelFunc, *store.Session, string, string, string, string, inference.SessionModelChoice, func(string, string)) (*SidePromptResult, error)
 	store                             *store.Store
 	systemPrompt                      string
 	routeResolver                     *routing.RouteResolver
@@ -209,7 +212,7 @@ func New(s *store.Store) *Engine {
 		Agents:       config.AgentsConfig{List: []config.AgentConfig{{ID: "agent", Default: true, Model: "bootstrap"}}},
 		Session:      config.SessionConfig{Dimensions: []string{"chat"}},
 	}
-	return NewWithRuntimeConfig(s, cfg, "")
+	return newProjectionEngine(s, cfg, "")
 }
 
 func NewWithSystemPrompt(s *store.Store, systemPrompt string) *Engine {
@@ -218,14 +221,10 @@ func NewWithSystemPrompt(s *store.Store, systemPrompt string) *Engine {
 		Agents:       config.AgentsConfig{List: []config.AgentConfig{{ID: "agent", Default: true, Model: "bootstrap"}}},
 		Session:      config.SessionConfig{Dimensions: []string{"chat"}},
 	}
-	return NewWithRuntimeConfig(s, cfg, systemPrompt)
+	return newProjectionEngine(s, cfg, systemPrompt)
 }
 
-func NewWithRuntimeConfig(s *store.Store, cfg config.RuntimeConfig, systemPrompt string) *Engine {
-	return newProjectionEngine(s, cfg, systemPrompt, newLegacyFixtureRuntime())
-}
-
-func newProjectionEngine(s *store.Store, cfg config.RuntimeConfig, systemPrompt string, fixture *legacyFixtureRuntime) *Engine {
+func newProjectionEngine(s *store.Store, cfg config.RuntimeConfig, systemPrompt string, fixture ...func(*Engine)) *Engine {
 	if strings.TrimSpace(cfg.DefaultModel) == "" {
 		cfg.DefaultModel = "bootstrap"
 	}
@@ -238,7 +237,6 @@ func newProjectionEngine(s *store.Store, cfg config.RuntimeConfig, systemPrompt 
 	cfg.Hooks = applyHookDefaultsCompat(cfg.Hooks)
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	e := &Engine{
-		legacy:            fixture,
 		store:             s,
 		systemPrompt:      systemPrompt,
 		routeResolver:     routing.NewRouteResolver(cfg.Agents, cfg.Session),
@@ -253,6 +251,9 @@ func newProjectionEngine(s *store.Store, cfg config.RuntimeConfig, systemPrompt 
 		bgCtx:             bgCtx,
 		bgCancel:          bgCancel,
 		subs:              map[string]map[chan map[string]any]bool{},
+	}
+	for _, install := range fixture {
+		install(e)
 	}
 	e.registerDefaultTools()
 	e.registerSessionPlanContext()
@@ -938,8 +939,7 @@ func (r *sessionRunner) runTurn(s *store.Store, sessionID, turnID string, ctx co
 		r.cleanupTurnRun(sessionID, active.claimToken, active)
 		r.engine.forgetTurnHooks(turnID)
 	}()
-
-	if fixture := r.engine.legacy; fixture != nil && fixture.resumeTurn(r, s, sessionID, turnID, ctx, cancel, active) {
+	if r.engine.fixtureResume != nil && r.engine.fixtureResume(r, s, sessionID, turnID, ctx, cancel, active) {
 		return
 	}
 	run, err := r.setupTurnRun(ctx, s, sessionID, turnID)
@@ -1958,10 +1958,10 @@ func (e *Engine) appendRecoveryFailureEvent(ctx context.Context, claim store.Act
 }
 
 func (e *Engine) recoverInterruptedTurns(ctx context.Context, sessionID string) (bool, error) {
-	if e.legacy == nil {
-		return false, nil
+	if e.fixtureRecover != nil {
+		return e.fixtureRecover(e, ctx, sessionID)
 	}
-	return e.legacy.recover(e, ctx, sessionID)
+	return false, nil
 }
 
 func (e *Engine) recoverLegacyInterruptedTurns(ctx context.Context, sessionID string) (bool, error) {
@@ -6198,8 +6198,8 @@ func (r *sessionRunner) runPreparedTurn(ctx context.Context, s *store.Store, run
 		r.runDurableTurn(ctx, s, run)
 		return
 	}
-	if fixture := r.engine.legacy; fixture != nil {
-		fixture.runTurn(r, ctx, s, run)
+	if r.engine.fixtureRun != nil {
+		r.engine.fixtureRun(r, ctx, s, run)
 		return
 	}
 	r.finishTurn(s, run.turnID, run.sessionID, run.agentID, run.model, "failed", "Durable engine unavailable", "durable_turn")

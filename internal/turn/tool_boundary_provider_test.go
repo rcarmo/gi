@@ -40,7 +40,7 @@ func TestNativeProviderToolBatchSteeringRequestOrder(t *testing.T) {
 			return nil, context.Canceled
 		}
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	for _, name := range []string{"first_boundary", "second_boundary"} {
 		name := name

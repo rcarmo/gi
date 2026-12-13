@@ -31,7 +31,7 @@ func TestProviderRetryRecoveryProcessHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := NewWithRuntimeConfig(s, config.Load(root), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 	if _, err = s.CreateSession(context.Background(), "recovery", "recovery", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func testProviderRetryRecoveryAfterKilledProcess(t *testing.T, woken bool) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "continued after restart"}}, Usage: &goai.Usage{Output: 2}}}, nil
 	})
-	e := NewWithRuntimeConfig(s, config.Load(root), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 	defer e.Close()
 	if calls.Load() != 0 {
 		t.Fatal("dispatch before runtime initialization")

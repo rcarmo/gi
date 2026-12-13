@@ -19,11 +19,23 @@ import (
 
 func TestTerminalManualCompactionPreservesEditorAndScopes(t *testing.T) {
 	c := sessionTestChat(t)
+	_ = c.engine.Close()
+	engineCfg := c.cfg
+	engineCfg.DefaultProvider = "test"
+	c.engine = openFixtureDurableEngine(t, c.store, engineCfg, "")
+	t.Cleanup(func() { _ = c.engine.Close() })
 	ctx := context.Background()
 	for i := 0; i < 4; i++ {
 		if err := c.store.AddMessage(ctx, fmt.Sprint(i), "A", "user", strings.Repeat("history ", 20), nil); err != nil {
 			t.Fatal(err)
 		}
+	}
+	session, err := c.store.GetSession(ctx, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.engine.ImportSessionContext(ctx, session); err != nil {
+		t.Fatal(err)
 	}
 	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
@@ -54,7 +66,9 @@ func TestTerminalManualCompactionPreservesEditorAndScopes(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(2 * time.Second):
-		t.Fatal("not started")
+		turns, _ := c.store.ListTurns(ctx, "A")
+		messages, _ := c.store.ListMessages(ctx, "A")
+		t.Fatalf("not started: turns=%+v messages=%+v", turns, messages)
 	}
 	c.syncCompactionActivity()
 	if _, msg, _, _, ok := c.editorStatus(time.Now()); !c.compaction.active || !ok || !strings.Contains(msg, "Compacting") {
@@ -147,7 +161,7 @@ func TestTerminalCompactionPTYFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e := turn.NewWithRuntimeConfig(s, cfg, cfg.SystemPrompt)
+	e := openFixtureDurableEngine(t, s, cfg, cfg.SystemPrompt)
 	defer e.Close()
 	_, err = e.RegisterHook(turn.HookSessionBeforeCompact, "pty-gate", func(ctx context.Context, req turn.HookRequest) (turn.HookResponse, error) {
 		path := filepath.Join(dir, "release")

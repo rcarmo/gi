@@ -8,7 +8,6 @@ import (
 
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/store"
-	"github.com/rcarmo/gi/internal/turn"
 )
 
 func TestSettingsCompactionReportsEnginePolicy(t *testing.T) {
@@ -22,7 +21,8 @@ func TestSettingsCompactionReportsEnginePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := config.CompactionSettings{Enabled: true, ContextWindow: 8000, ReserveTokens: 1000, KeepRecentTokens: 1200, ThresholdTokens: 6500, Strategy: "local"}
-	engine := turn.NewWithRuntimeConfig(st, config.RuntimeConfig{DefaultModel: "test-model", Compaction: policy}, "test-model")
+	engineCfg := config.RuntimeConfig{DefaultModel: "test-model", Compaction: policy}
+	engine := openWebDurableFixture(t, st, engineCfg)
 	// Intentionally different server config: the engine is authoritative.
 	srv := New(st, engine, config.RuntimeConfig{})
 	rec := httptest.NewRecorder()

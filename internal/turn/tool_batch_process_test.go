@@ -50,7 +50,7 @@ func TestToolBatchProcessHelper(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	e := NewWithRuntimeConfig(s, config.Load(filepath.Dir(path)), "")
+	e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(filepath.Dir(path)), "")
 	defer e.Close()
 	if !recovering {
 		if _, err = s.CreateSession(ctx, "batch", "batch", nil); err != nil {
@@ -308,7 +308,7 @@ func TestToolBatchSurvivesKilledOwner(t *testing.T) {
 				}
 				return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "continued batch"}}, Usage: &goai.Usage{Input: 13}}}, nil
 			})
-			e := NewWithRuntimeConfig(s, config.Load(root), "")
+			e := newLegacyTestEngineWithRuntimeConfig(s, config.Load(root), "")
 			defer e.Close()
 			schema := batchTestSchema
 			if tc.schemaChanged {

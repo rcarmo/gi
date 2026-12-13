@@ -29,7 +29,7 @@ func TestProviderPartialProcessOwner(t *testing.T) {
 	if _, err = s.CreateSession(ctx, "A", "A", nil); err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	streamWithToolsWithHooks = func(_ context.Context, _ string, _ *goai.Context, _ func(map[string]any), hooks *inference.StreamHooks) (*inference.StreamResult, error) {
 		if err := hooks.OnProgress(testProviderPartial()); err != nil {
 			t.Fatal(err)

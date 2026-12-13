@@ -56,10 +56,10 @@ func (e *Engine) RunSidePrompt(ctx context.Context, sessionID, prompt, system st
 	if e.durable != nil {
 		return e.runDurableSidePrompt(ctx, sessionID, prompt, system, model, emit)
 	}
-	if e.legacy == nil {
-		return nil, errors.New("durable side prompt engine unavailable")
+	if e.fixtureSidePrompt != nil {
+		return e.fixtureSidePrompt(e, ctx, cancel, session, sessionID, prompt, system, model, choice, emit)
 	}
-	return e.legacy.sidePrompt(e, ctx, cancel, session, sessionID, prompt, system, model, choice, emit)
+	return nil, errors.New("durable side prompt engine unavailable")
 }
 
 func (e *Engine) runFixtureSidePrompt(ctx context.Context, cancel context.CancelFunc, session *store.Session, sessionID, prompt, system, model string, choice inference.SessionModelChoice, emit func(string, string)) (*SidePromptResult, error) {

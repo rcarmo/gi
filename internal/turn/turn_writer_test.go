@@ -28,7 +28,7 @@ func TestTurnWriterReplacedClaimRejectsLateNativeEffects(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer other.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			started, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
 			defer func() { once.Do(func() { close(release) }); _ = e.Close() }()
@@ -117,7 +117,7 @@ func TestBootstrapResponseFailureKeepsClaimAndQueuedWork(t *testing.T) {
 }
 func testShellSettlementFailureKeepsClaimAndQueuedWork(t *testing.T, trigger string) {
 	s := openChildJoinStore(t)
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	started, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	hook := func(context.Context) { close(started); <-release }

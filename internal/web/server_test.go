@@ -32,8 +32,9 @@ func TestPromptTargetingCurrentAgentStaysInSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	engine := turn.New(s)
-	srv := New(s, engine, config.RuntimeConfig{AssistantName: "Neo", UserName: "Rui", DefaultProvider: "test", DefaultModel: "test-model", DefaultThinkingLevel: "medium"})
+	cfg := config.RuntimeConfig{AssistantName: "Neo", UserName: "Rui", DefaultProvider: "test", DefaultModel: "test-model", DefaultThinkingLevel: "medium"}
+	engine := openWebDurableFixture(t, s, cfg)
+	srv := New(s, engine, cfg)
 
 	createReq := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewBufferString(`{"title":"@web","agent_id":"web"}`))
 	createReq.Header.Set("Content-Type", "application/json")
@@ -71,7 +72,8 @@ func TestServerSessionPromptTurnsFlow(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	defer s.Close()
-	srv := New(s, turn.New(s), config.RuntimeConfig{AssistantName: "Neo", UserName: "Rui", DefaultProvider: "test", DefaultModel: "test-model", DefaultThinkingLevel: "medium"})
+	cfg := config.RuntimeConfig{AssistantName: "Neo", UserName: "Rui", DefaultProvider: "test", DefaultModel: "test-model", DefaultThinkingLevel: "medium"}
+	srv := New(s, openWebDurableFixture(t, s, cfg), cfg)
 
 	createReq := httptest.NewRequest(http.MethodPost, "/api/sessions", bytes.NewBufferString(`{"title":"@agent","agent_id":"agent"}`))
 	createReq.Header.Set("Content-Type", "application/json")
@@ -588,8 +590,9 @@ func TestSessionContinueEndpointStartsQueuedSteering(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	defer s.Close()
-	engine := turn.New(s)
-	srv := New(s, engine, config.RuntimeConfig{AssistantName: "Neo", UserName: "Rui", DefaultProvider: "test", DefaultModel: "bootstrap", DefaultThinkingLevel: "medium"})
+	cfg := config.RuntimeConfig{AssistantName: "Neo", UserName: "Rui", DefaultProvider: "test", DefaultModel: "bootstrap", DefaultThinkingLevel: "medium"}
+	engine := openWebDurableFixture(t, s, cfg)
+	srv := New(s, engine, cfg)
 
 	session, err := s.CreateSession(t.Context(), store.NowID("session"), "Demo", map[string]any{"status": "idle", "model": "bootstrap", "provider": "test", "thinking_level": "medium"})
 	if err != nil {

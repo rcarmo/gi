@@ -21,7 +21,7 @@ func composerSubmitFixture(t *testing.T, text string, withMedia bool) (*Engine, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close(); s.Close() })
 	for _, id := range []string{"A", "B"} {
 		if _, _, err = s.ResolveOrCreateMainSessionFromAllocation(ctx, store.ResolveOrCreateSessionFromAllocationInput{ID: id, Title: id, Allocation: session.AllocateDefaultSession("agent", "gi", "default", id)}); err != nil {
@@ -98,7 +98,7 @@ func TestTUIComposerSubmitDispatchAcrossEnginesAdmitsOneSteering(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer otherStore.Close()
-	other := New(otherStore)
+	other := newLegacyTestEngine(otherStore)
 	defer other.Close()
 	start := make(chan struct{})
 	results := make(chan error, 2)
@@ -214,7 +214,7 @@ func TestTUIComposerSubmitRestartAfterDispatchNeverReplays(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	e = New(s)
+	e = newLegacyTestEngine(s)
 	defer e.Close()
 	if result, _, err := e.SubmitTUIComposer(ctx, "A", token, begun.Text.Revision, "bootstrap"); !errors.Is(err, store.ErrTUIDraftHeld) || result != nil {
 		t.Fatal("restart replayed dispatch", result, err)

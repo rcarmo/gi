@@ -14,7 +14,7 @@ import (
 func TestPromptCacheIdentitySurvivesTurnsAndPrefixReplay(t *testing.T) {
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	ctx := context.Background()
 	const session = "cache-conversation"

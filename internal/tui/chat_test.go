@@ -2554,7 +2554,7 @@ func TestPluginLinesShowsExtensionsAndHooks(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	defer s.Close()
-	engine := turn.NewWithRuntimeConfig(s, config.RuntimeConfig{WorkspaceRoot: rootDir, DefaultModel: "bootstrap"}, "")
+	engine := openFixtureDurableEngine(t, s, config.RuntimeConfig{WorkspaceRoot: rootDir, DefaultModel: "bootstrap"}, "")
 	engine.RegisterHook("tool_call", "test-hook", func(context.Context, turn.HookRequest) (turn.HookResponse, error) { return turn.HookResponse{}, nil })
 	c := &chatTUI{store: s, engine: engine}
 	lines := strings.Join(c.pluginLines(), "\n")

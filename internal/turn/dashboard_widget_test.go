@@ -12,7 +12,7 @@ func TestDashboardWidgetToolPublishesPersistedContentBlock(t *testing.T) {
 	db := openTestStore(t)
 	defer db.Close()
 	db.CreateSession(t.Context(), "s", "s", nil)
-	engine := New(db)
+	engine := newLegacyTestEngine(db)
 	defer engine.Close()
 	events := engine.Subscribe("s")
 	defer engine.Unsubscribe("s", events)
@@ -41,7 +41,7 @@ func TestDashboardWidgetToolPublishesPersistedContentBlock(t *testing.T) {
 func TestDashboardWidgetCompletesTurnAfterToolBatch(t *testing.T) {
 	db := openTestStore(t)
 	defer db.Close()
-	engine := New(db)
+	engine := newLegacyTestEngine(db)
 	defer engine.Close()
 	ctx := t.Context()
 	db.CreateSession(ctx, "s", "s", nil)

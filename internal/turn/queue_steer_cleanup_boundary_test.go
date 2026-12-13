@@ -52,7 +52,7 @@ func TestQueueSteerDuringCleanupKeepsDeliveryOwnedByHandoff(t *testing.T) {
 		}
 		return &inference.StreamResult{Message: &goai.Message{Role: goai.RoleAssistant, StopReason: goai.StopReasonStop, Content: []goai.ContentBlock{{Type: "text", Text: "done"}}}}, nil
 	})
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	e.beforeCleanupNextWorkHook = func(_ context.Context, sessionID string) {
 		if sessionID != sid {
@@ -92,7 +92,7 @@ func TestQueueSteerDuringCleanupKeepsDeliveryOwnedByHandoff(t *testing.T) {
 	}
 	// Before worker teardown the observed run still owns the claim. A
 	// distinct frontend must fail closed and leave the queued row intact.
-	competitor := New(other)
+	competitor := newLegacyTestEngine(other)
 	defer competitor.Close()
 	if err := competitor.SteerQueuedTurn(ctx, sid, queued.TurnID, active.TurnID); !errors.Is(err, store.ErrQueueConflict) {
 		t.Fatalf("Steer accepted while cleanup still owns claim: %v", err)

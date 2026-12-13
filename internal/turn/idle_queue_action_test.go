@@ -14,7 +14,7 @@ func TestIdleQueueSteerSelectedTurnRetainsMetadata(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	s.CreateSession(ctx, "a", "a", nil)
 	for _, id := range []string{"first", "selected", "last"} {
@@ -61,12 +61,14 @@ func TestIdleQueueSteerLaunchFailureRestoresOriginalPhase(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	s.CreateSession(ctx, "a", "a", nil)
 	s.CreateTurnWithStatus(ctx, "q", "a", "queued", "original", map[string]any{"model": "bootstrap"})
 	s.UpdateTurnStatusAndPhase(ctx, "q", "queued", "steer_returned")
-	e.beforeLaunchSessionStateErrorHook = func(context.Context, string, string) error { return errors.New("injected persistence fault") }
+	e.beforeLaunchSessionStateErrorHook = func(context.Context, string, string) error {
+		return errors.New("injected persistence fault")
+	}
 	if err := e.SteerQueuedTurn(ctx, "a", "q", ""); err == nil {
 		t.Fatal("accepted failed launch")
 	}
@@ -93,7 +95,7 @@ func TestIdleQueueSteerFencesRacedClaimAndForeignRow(t *testing.T) {
 			ctx := context.Background()
 			s := openTestStore(t)
 			defer s.Close()
-			e := New(s)
+			e := newLegacyTestEngine(s)
 			defer e.Close()
 			s.CreateSession(ctx, "a", "a", nil)
 			s.CreateSession(ctx, "b", "b", nil)
@@ -126,7 +128,7 @@ func TestIdleQueueSteerStorageFailureLeavesItemRetryable(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	defer s.Close()
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	defer e.Close()
 	s.CreateSession(ctx, "a", "a", nil)
 	s.CreateTurnWithStatus(ctx, "q", "a", "queued", "original", map[string]any{"model": "bootstrap"})

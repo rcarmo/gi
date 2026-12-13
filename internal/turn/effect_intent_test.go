@@ -18,7 +18,7 @@ func intentFixture(t *testing.T) (*store.Store, *Engine) {
 	t.Helper()
 	s := openTestStore(t)
 	t.Cleanup(func() { s.Close() })
-	e := New(s)
+	e := newLegacyTestEngine(s)
 	t.Cleanup(func() { e.Close() })
 	ctx := context.Background()
 	if _, err := s.CreateSession(ctx, "A", "A", nil); err != nil {
