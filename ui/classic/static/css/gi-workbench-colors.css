@@ -1,0 +1,25 @@
+/* The allowance panel from Piclaw main and the pinned shell use different
+   names for the pacing colors. Keep the chart and text roles distinct. */
+.workbench-sidebar {
+    --allow-ahead: var(--workbench-chart-3, var(--text-primary));
+    --allow-behind: var(--workbench-chart-2, var(--text-primary));
+    --allow-shared: var(--workbench-chart-1, var(--text-primary));
+    --allow-track: var(--bg-hover, var(--bg-secondary));
+}
+
+.allowance-ahead { color: var(--workbench-ahead-text, var(--text-primary)); }
+.allowance-behind { color: var(--workbench-behind-text, var(--text-primary)); }
+.workbench-activity-allowances.is-on { color: var(--allow-shared); }
+.workbench-activity-allowances:focus-visible,
+.allowances-stack:focus-visible,
+.system-meters-meter-button:focus-visible { outline-color: var(--focus-ring, var(--text-primary)); }
+
+/* Use Piclaw's existing meter role assignments and dashed full-I/O line. */
+.system-meters-hud {
+    --chart-1: var(--workbench-chart-1, currentColor);
+    --chart-2: var(--workbench-chart-2, currentColor);
+    --chart-3: var(--workbench-chart-3, currentColor);
+    --chart-4: var(--workbench-chart-4, currentColor);
+    --chart-5: var(--workbench-chart-5, currentColor);
+    --chart-6: var(--workbench-chart-6, currentColor);
+}

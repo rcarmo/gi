@@ -138,7 +138,12 @@ test('mobile workbench drawer, menu and composer have no horizontal overflow', a
 
 test('provider allowances render independently of resource meters and can be refreshed', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.clock.setFixedTime(new Date('2026-12-01T00:00:00Z'));
+  await page.route('**/api/system-metrics', route => route.fulfill({ json: {
+    ...runtimeMetrics, io_pressure_some_percent: 5, io_pressure_full_percent: 1,
+    io_pressure_some_series: [1, 2, 4, 5], io_pressure_full_series: [0, 0.2, 0.8, 1],
+  } }));
   await page.route('**/agent/subscription-allowances?*', route => route.fulfill({ json: {
     accounts: [{ provider: 'openai', stale: false, error: null, usage: {
       plan: 'Plus', checkedAt: '2026-12-01T00:00:00Z', allowed: true, limitReached: false,
@@ -151,6 +156,7 @@ test('provider allowances render independently of resource meters and can be ref
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('42%');
   await expect(page.getByRole('group', { name: 'System meters' })).toBeVisible();
+  await expectWorkbenchColors(page);
   await expect(panel).toHaveScreenshot('provider-allowances.png', { maxDiffPixels: 150 });
   const refresh = page.waitForRequest(request => request.url().includes('/agent/subscription-allowances?') && new URL(request.url()).searchParams.get('refresh') === '1');
   await panel.getByRole('button', { name: 'Refresh allowances' }).click();
@@ -160,4 +166,47 @@ test('provider allowances render independently of resource meters and can be ref
   await expect(page.getByRole('group', { name: 'System meters' })).toBeVisible();
   await toggle.click();
   await expect(panel).toContainText('42%');
+
+  await page.evaluate(() => localStorage.setItem('gi_browser_appearance_v1', JSON.stringify({
+    version: 1, theme: 'monokai', tint: '', outputPad: 0,
+  })));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'monokai');
+  await expect(panel).toContainText('42%');
+  await expectWorkbenchColors(page);
+  await expect(page.locator('.workbench-sidebar-footer')).toHaveScreenshot('provider-allowances-dark.png', { maxDiffPixels: 150 });
 });
+
+async function expectWorkbenchColors(page: Page) {
+  const bar = page.locator('.allowance-bar').first();
+  const ring = page.locator('.allowances-panel .allowance-ring').first();
+  await expect(bar).toHaveCSS('background-image', /linear-gradient/);
+  await expect.poll(() => ring.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toMatch(/conic-gradient/);
+  await expect(page.locator('.system-meters-spark .io-pressure-full')).not.toHaveCSS('stroke-dasharray', 'none');
+
+  const checks = await page.evaluate(() => {
+    function luminance(color: string) {
+      const values = color.match(/[\d.]+/g) ?? [];
+      if (values.length < 3) throw new Error(`Not an RGB color: ${color}`);
+      const [r, g, b] = values.slice(0, 3).map(v => {
+        const n = Number(v) / 255;
+        return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    function ratio(a: string, b: string) {
+      const x = luminance(a), y = luminance(b);
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    }
+    const panel = document.querySelector('.allowances-panel')!;
+    const surface = getComputedStyle(panel).backgroundColor;
+    const text = [...panel.querySelectorAll('.allowances-legend span')].map(el => ratio(getComputedStyle(el).color, surface));
+    const strokes = [...document.querySelectorAll('.workbench-sidebar-footer .system-meters-spark path')]
+      .map(el => ratio(getComputedStyle(el).stroke, surface));
+    return { text, strokes };
+  });
+  expect(checks.text).toHaveLength(2);
+  expect(Math.min(...checks.text)).toBeGreaterThanOrEqual(4.5);
+  expect(checks.strokes.length).toBeGreaterThanOrEqual(4);
+  expect(Math.min(...checks.strokes)).toBeGreaterThanOrEqual(3);
+}

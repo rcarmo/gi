@@ -193,7 +193,7 @@ Visual/UX parity is achieved when the Gi-owned fixture suite verifies:
 
 `make test-web-v4-visual` builds Gi, starts a loopback-only provider and Gi instance in tmux, and runs five Chromium tests serially. It seeds a workspace file and isolated sessions for a completed response, a tool call, a failed turn and an empty conversation. The tests cover the activity rail, Explorer, Plan, Settings, menu, mobile drawer and composer. They check draft retention, that opening a file does not attach it automatically, and that scripts, CSS and fonts load without browser errors.
 
-The eight Linux Chromium baselines live in `tests/web-v4-visual/snapshots/chromium/`. The provider and meter values are deterministic; temporary workspace paths and build IDs are replaced in screenshots. Update baselines only after inspecting the differences:
+The nine Linux Chromium baselines live in `tests/web-v4-visual/snapshots/chromium/`, including light and dark allowance views. Provider and meter values are deterministic; temporary workspace paths and build IDs are replaced in screenshots. Update baselines only after inspecting the differences:
 
 ```sh
 make test-web-v4-visual
@@ -212,4 +212,4 @@ The resource panel polls Gi’s `/api/system-metrics` while visible. On Linux it
 
 The allowances panel and pacing helpers come from [Piclaw `29d7f1ef5`](https://github.com/rcarmo/piclaw/tree/29d7f1ef53c37aa784a82c13c5230763c2adfd42). Gi’s server adapts the account responses for Anthropic, ChatGPT/Codex OAuth, GitHub Copilot, OpenCode Go, Radius and xAI. Only a same-origin signed-in browser owner can query them. Browser clients receive normalised limits and balances, never tokens or raw provider responses. The server uses fixed account endpoints, refuses redirects, backs off on rate limiting and invalidates cached data when credentials change. The account reads do not submit prompts. Providers can change or deny usage access; Gi shows unavailable or stale data rather than estimating missing limits from local token totals.
 
-The Playwright allowance fixture stubs the upstream data. Go tests cover response normalisation, cache rotation, redirects and the owner-only route without contacting real accounts.
+The Playwright allowance fixture stubs the upstream data. It checks that the charts render and that meter strokes and allowance text contrast with their backgrounds in light and dark themes. Chart strokes use Gi theme colors adjusted to at least 3:1 contrast; the small pace labels use 4.5:1. Go tests cover response normalisation, cache rotation, redirects and the owner-only route without contacting real accounts.
