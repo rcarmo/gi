@@ -14,7 +14,7 @@ So this was the result. If you like `pi`, you should feel very much at home. If 
 
 Gi runs a terminal UI (the default) and a web UI (`gi -web`) from one pure-Go binary, with embedded web assets and SQLite-backed sessions, messages and turns. Builds use Go 1.27.2. Bun is needed to build the browser assets; there is no Node or Bun runtime dependency.
 
-The terminal targets Pi TUI 1.10.0, with pinned interaction and rendering acceptance. The [Pi 1.5.0 alignment notes](docs/internal/tui-pi-1.5-alignment.md) are historical. The committed browser baseline follows Piclaw 3.3.0. Gi reuses pinned Piclaw web components and implements its own backend, adapters and host UI, so the applications are not interchangeable. Browser behaviour is measured against the shared [fixtures-vibes](https://github.com/rcarmo/fixtures-vibes) suite; the [feature and parity matrix][parity] has the latest results, the known differences and the open issues.
+The terminal targets Pi TUI 1.10.0. The browser uses the Piclaw v4.0.8 Classic workbench layout, with Gi’s own services, state and adapters. The [feature and parity notes](docs/feature-parity.md) describe the differences.
 
 TUI and web model turns use the [`go-ai`](https://github.com/rcarmo/go-ai) **v1.10.0** durable harness. Gi opens a new journal (`<db>.durable-turns.sqlite`) and application view (`<db>.durable-view.sqlite`). Existing databases are left untouched; no sessions are imported. See the [durable turn cutover notes](docs/implementation/maintenance/durable-cutover.md) for storage details and remaining parity work.
 
@@ -51,9 +51,9 @@ tsnet web access and Iroh inter-instance chat are planned. The tsnet manager sca
 - `internal/web/` — HTTP server, REST API, SSE streaming, Settings and workspace file APIs
 - `internal/mcp/`, `internal/codemode/` — MCP client and the QuickJS-on-wazero codemode engine
 - `internal/keychain/`, `internal/environment/`, `internal/shellenv/` — encrypted secrets, environment overrides and shell resolution
-- `references/fixtures-vibes/ui/classic` — the web front-end (pinned Piclaw components plus Gi API, host, auth and Settings adapters), maintained in rcarmo/fixtures-vibes
+- `ui/classic/` — Gi’s Classic web app, pinned Piclaw components and embedded assets
 - `docs/` — ADRs, the shipped internal reference, the implementation checklist and transcripts
-- `scripts/` — build and check scripts, including the build-time patches applied to Piclaw components
+- `scripts/` — build and verification scripts
 - `tests/` — functional, browser regression, fixtures-vibes profile and terminal acceptance tests
 
 ## Terminal rendering
@@ -192,7 +192,7 @@ The current TUI uses `go-tui`, supports terminal resize handling through the run
 
 ## Web UI
 
-The web UI reuses pinned Piclaw component sources and is maintained in rcarmo/fixtures-vibes (`ui/classic`), which Gi consumes through its `references/fixtures-vibes` submodule. It supplies `web/src/api.ts`, `web/src/app.ts`, auth/Settings modules and CSS overrides. Build-time patches in `references/fixtures-vibes/ui/classic/scripts/patch-*.mjs` change selected bundled behaviour without editing the supplied components; each patch fails the build if its anchor text changes.
+Gi owns the Classic web UI in [`ui/classic/`](ui/classic/README.md). Sessions and Explorer share the workbench sidebar, and Plan and Settings open as tabs. These surfaces use existing Gi APIs and SSE events; the frontend does not require Piclaw v4’s backend.
 
 Workspace tabs are read-only previews with [retained conversation return and keyboard/touch navigation](docs/implementation/web/workspace-tab-transitions.md). [Workspace editors](docs/implementation/web/workspace-editor-acceptance.md) support revision-safe saves, retained dirty buffers, Save copy and reviewed overwrite. [Terminal tabs, popouts and docking](docs/implementation/web/web-terminal-acceptance.md) are supported. Composer padding and picker outer bounds follow a [pinned Classic reference](docs/implementation/web/picker-geometry.md), with a documented narrow-desktop containment correction. Session-strip/catalogue structure and full visual styling still differ from Piclaw. The reproduced startup/new-chat focus and loading-retry failures are fixed and covered by [first-Return journeys](docs/implementation/web/startup-return-journeys.md); broader keyboard and visual parity remains open. The [UX audit][audit] records those gaps and the limits of existing tests.
 
@@ -209,7 +209,7 @@ TOTP browser sign-in is available after owner enrolment through the loopback-onl
 | Preact + HTM | `/js/vendor/preact-htm.js` |
 | Marked | `/js/marked.min.js` |
 | KaTeX | `/js/vendor/katex.min.js` |
-| Beautiful Mermaid | `/js/vendor/beautiful-mermaid.js` |
+| Pele (Mermaid diagrams) | `/static/common/js/vendor/pele.js` |
 | CodeMirror | `/editor-vendor/codemirror.js` |
 
 ### SSE streaming
@@ -246,6 +246,7 @@ Model lists: gi lists the models of go-ai's catalogue plus those `models-store.j
 ```sh
 make test       # Go unit tests
 make test-ux    # functional browser/API tests against an isolated fresh instance
+make test-web-v4-visual # deterministic desktop and phone workbench checks
 make vet        # go vet
 make bun-checks # hook TDZ checker
 make check      # standard verification suite
@@ -253,7 +254,7 @@ make check      # standard verification suite
 
 The `test-ux` target creates a fresh database, workspace and configuration for each run. Gi-specific race and recovery probes live in `tests/web-regression/`; see [the browser suite guide][ux].
 
-Browser compliance uses the shared [fixtures-vibes](https://github.com/rcarmo/fixtures-vibes) suite, checked out at `references/fixtures-vibes` and pinned to `92425adf2772d06221e85d124dcf3830b649a442` (Piclaw 3.3.0 baseline scenarios). `make fixtures-vibes` runs it on Chromium and WebKit at phone, tablet and desktop sizes, then applies its report gate. `tests/fixtures-vibes/profile.json` declares the capabilities Gi claims; `tests/fixtures-vibes/skips.json` lists each absent capability and each known defect with its issue. Release-tag CI runs this gate separately from the native and Gi-specific browser checks. Gi keeps no copy of the shared Gherkin.
+The frozen Classic compliance corpus is tracked under [`tests/web-fixtures/`](tests/web-fixtures/), with Gi’s capability profile and skips. The compatibility target `make fixtures-vibes` runs its Chromium and WebKit phone, tablet and desktop projects. The [v4 fixture](docs/implementation/web/piclaw-v4-visual-assessment.md#verification) is separate and uses an offline provider and a fresh Gi instance.
 
 The `test-tui-smoke` target launches `gi` inside tmux, captures the pane, submits input, verifies blur handling, exercises transcript scrolling keys, resizes the terminal, and writes pane captures plus session artifacts under `test-results/tui-smoke/`. Mouse click focus is covered in unit tests.
 

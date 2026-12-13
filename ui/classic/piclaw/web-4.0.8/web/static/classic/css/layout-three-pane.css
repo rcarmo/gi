@@ -1,0 +1,1477 @@
+/*
+ * layout-three-pane.css - Classic workbench layout (#1987 and follow-up).
+ * Ownership: activity bar, side bar views, status bar and pane allowances.
+ *
+ * Wide (≥1024px landscape): activity bar | side bar (Sessions or Explorer) |
+ * chat | editor and viewer tabs. Clicking the active view collapses the side
+ * bar; the activity bar stays. Narrow: the side bar is a drawer from the left.
+ * The system meters sit at the foot of the side bar while it is shown, and in
+ * the status bar otherwise.
+ *
+ * Existing pane markup and class names are kept (.workspace-sidebar is now
+ * hosted inside the Explorer view). Add-ons that dock to the right edge (for
+ * example the plan sidebar) can reserve space with --piclaw-shell-inset-right.
+ */
+
+:root {
+    --piclaw-shell-inset-right: 0px;
+    --workbench-activity-width: 48px;
+    --workbench-statusbar-row-height: 24px;
+    --workbench-statusbar-height: 24px;
+    /* The home indicator on iPhone and iPad home-screen apps is a 5px bar about
+       8px above the bottom edge, so a status bar row only needs to clear the
+       top 12px of the inset; a full inset left a 20-34px blank band under it. */
+    --workbench-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --workbench-statusbar-inset: max(0px, calc(var(--workbench-safe-area-bottom) - 12px));
+}
+
+.app-shell {
+    width: calc(100% - var(--piclaw-shell-inset-right, 0px));
+}
+
+/* The status bar takes the bottom row. */
+.app-shell:has(> .workbench-statusbar) {
+    height: calc(100% - var(--workbench-statusbar-height) - var(--workbench-statusbar-inset));
+}
+
+/* iPad/iPhone Safari with the keyboard or its shortcut bar up: the app is sized
+   to the visible area (see installIOSBrowserKeyboardViewportFix), so the status
+   bar sits at the bottom of that area rather than behind the keyboard, and the
+   band Safari leaves around the shortcut bar takes the status bar colour. */
+html[data-ios-keyboard-viewport] {
+    --workbench-statusbar-inset: 0px;
+    background-color: var(--bg-secondary);
+}
+
+html[data-ios-keyboard-viewport] .workbench-statusbar {
+    top: calc(var(--app-height) - var(--workbench-statusbar-height) - 1px);
+    bottom: auto;
+}
+
+/* The status bar already clears the iPhone home indicator, so the standalone
+   compose inset (editor.css) would only open a blank band above it. */
+html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statusbar) > .container {
+    padding-bottom: 0;
+}
+
+/* Panes sized to the viewport stop at the status bar. */
+.app-shell:has(> .workbench-statusbar) > .container,
+.app-shell:has(> .workbench-statusbar) > .editor-pane-container {
+    max-height: 100%;
+}
+
+/* The global menu no longer lives in the tree header. */
+.workspace-header-left {
+    padding-left: 0;
+}
+
+/* ── Workbench side bar ── */
+.workbench-sidebar {
+    display: none;
+    flex: 0 0 auto;
+    min-width: 0;
+    height: var(--app-height, 100dvh);
+    max-height: 100%;
+    background-color: var(--bg-secondary);
+    padding-top: env(safe-area-inset-top, 0px);
+    box-sizing: border-box;
+}
+
+.workbench-activity-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 var(--workbench-activity-width);
+    width: var(--workbench-activity-width);
+    /* The global menu button sits in the top slot. */
+    padding: 48px 0 8px;
+    box-sizing: border-box;
+    border-right: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.workbench-activity-button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--workbench-activity-width);
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-left: 2px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.workbench-activity-button svg {
+    width: 22px;
+    height: 22px;
+}
+
+.workbench-activity-button:hover,
+.workbench-activity-button:focus-visible {
+    color: var(--text-primary);
+    outline: none;
+}
+
+.workbench-activity-button.is-active {
+    color: var(--text-primary);
+    border-left-color: var(--accent-color);
+}
+
+.workbench-activity-badge {
+    position: absolute;
+    right: 7px;
+    bottom: 7px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--success-color);
+    color: var(--bg-primary);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    text-align: center;
+}
+
+.workbench-activity-spacer {
+    flex: 1;
+}
+
+.workbench-view-host {
+    display: flex;
+    flex-direction: column;
+    width: var(--workbench-sidebar-width, 260px);
+    min-width: 0;
+    overflow: hidden;
+    transition: width var(--ui-transition-fast), opacity var(--ui-transition-fast);
+}
+
+.workbench-sidebar.collapsed .workbench-view-host {
+    width: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.workbench-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.workbench-view[hidden] {
+    display: none;
+}
+
+/* The workspace explorer fills the Explorer view instead of docking to the shell. */
+.workbench-view-explorer > .workspace-sidebar {
+    display: flex;
+    position: static;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    padding-top: 0;
+    transform: none;
+    opacity: 1;
+    box-shadow: none;
+    border: 0;
+    background: transparent;
+}
+
+.workbench-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    border-top: 1px solid var(--border-color);
+}
+
+/* The docked side bar ends above the status bar; only the drawer reaches the bottom edge. */
+.workbench-sidebar.drawer .workbench-sidebar-footer {
+    padding-bottom: calc(6px + var(--workbench-safe-area-bottom));
+}
+
+/* ── Sessions view actions ── */
+.sessions-sidebar-toolbar {
+    display: inline-flex;
+    gap: 2px;
+    margin-left: auto;
+}
+
+.sessions-sidebar-tool,
+.sessions-sidebar-more,
+.sessions-sidebar-search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm, 4px);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.sessions-sidebar-tool svg,
+.sessions-sidebar-more svg {
+    width: 15px;
+    height: 15px;
+}
+
+.sessions-sidebar-tool:hover,
+.sessions-sidebar-tool:focus-visible,
+.sessions-sidebar-more:hover,
+.sessions-sidebar-more:focus-visible,
+.sessions-sidebar-search-clear:hover,
+.sessions-sidebar-search-clear:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.sessions-sidebar-tool.danger:hover {
+    color: var(--danger-color);
+}
+
+.sessions-sidebar-item {
+    position: relative;
+}
+
+/* Row actions float over the row's right edge instead of taking width. */
+.sessions-sidebar-more,
+.sessions-sidebar-row-actions {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
+    opacity: 0;
+    background: var(--bg-hover);
+    box-shadow: -8px 0 8px -4px var(--bg-hover);
+}
+
+.sessions-sidebar-row-actions {
+    display: inline-flex;
+    gap: 2px;
+    border-radius: var(--radius-sm, 4px);
+}
+
+.sessions-sidebar-item.current .sessions-sidebar-more {
+    background: color-mix(in srgb, var(--accent-color) 10%, var(--bg-secondary));
+    box-shadow: -8px 0 8px -4px color-mix(in srgb, var(--accent-color) 10%, var(--bg-secondary));
+}
+
+.sessions-sidebar-item:hover :is(.sessions-sidebar-more, .sessions-sidebar-row-actions),
+.sessions-sidebar-item:focus-within :is(.sessions-sidebar-more, .sessions-sidebar-row-actions),
+.sessions-sidebar-item.menu-open .sessions-sidebar-more {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .sessions-sidebar-more,
+    .sessions-sidebar-row-actions {
+        opacity: 1;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    /* Touch keeps the button visible; leave it room at the end of the first
+       line, where the age and context ring sit. The preview keeps its width. */
+    .sessions-sidebar-open > .sessions-sidebar-line {
+        padding-right: 24px;
+    }
+}
+
+.sessions-row-menu {
+    position: absolute;
+    top: calc(100% - 4px);
+    left: auto;
+    right: 4px;
+    z-index: 70;
+    min-width: 170px;
+}
+
+.sessions-row-menu .workspace-menu-item.danger {
+    color: var(--danger-color);
+}
+
+.sessions-sidebar-section-archived > summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.sessions-sidebar-section-archived > summary::-webkit-details-marker {
+    display: none;
+}
+
+.sessions-sidebar-section-archived > summary::before {
+    content: '▸ ';
+}
+
+.sessions-sidebar-section-archived[open] > summary::before {
+    content: '▾ ';
+}
+
+.sessions-sidebar-item.archived .sessions-sidebar-handle {
+    color: var(--text-secondary);
+}
+
+/* ── Pierre file tree (#1972) ── */
+.workspace-tree:has(> .workspace-tree-pierre) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+}
+
+.workspace-tree-pierre {
+    flex: 1 1 auto;
+    min-height: 0;
+    --trees-bg-override: transparent;
+    --trees-fg-override: var(--text-primary);
+    --trees-fg-muted-override: var(--text-secondary);
+    --trees-bg-muted-override: var(--bg-hover);
+    --trees-selected-bg-override: var(--accent-soft, rgba(29, 155, 240, 0.14));
+    --trees-selected-fg-override: var(--text-primary);
+    --trees-accent-override: var(--accent-color);
+    --trees-border-color-override: var(--border-color);
+    --trees-focus-ring-color-override: var(--accent-color);
+    --trees-search-bg-override: var(--bg-primary);
+    --trees-search-fg-override: var(--text-primary);
+    --trees-input-bg-override: var(--bg-primary);
+    --trees-font-family-override: var(--font-family, inherit);
+    --trees-font-size-override: var(--workspace-tree-font-size, 12px);
+}
+
+.workspace-tree-pierre > file-tree-container {
+    display: block;
+    height: 100%;
+}
+
+.workspace-tree-context-menu {
+    position: static;
+    min-width: 180px;
+}
+
+.workspace-tree-context-menu .workspace-menu-item.danger {
+    color: var(--danger-color);
+}
+
+/* ── Explorer actions at the foot of the tree (new file always; others for the selection) ── */
+.workspace-selection-bar {
+    flex: 0 0 auto;
+    max-height: 50%;
+    overflow: auto;
+    padding: var(--spacing-xs);
+    border-top: 1px solid var(--border-color);
+    background-color: var(--bg-primary);
+}
+
+.workspace-selection-bar .workspace-preview-header {
+    justify-content: flex-start;
+    margin-bottom: 0;
+}
+
+.workspace-folder-sizes > summary {
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding: 4px 2px;
+}
+
+/* ── Plan tab pane ── */
+.plan-pane-host {
+    height: 100%;
+    overflow: hidden;
+}
+
+.plan-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+}
+
+.plan-pane-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px 6px;
+}
+
+.plan-pane-title {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.plan-pane-chat {
+    font: 400 11px var(--font-family-mono, monospace);
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plan-pane-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.plan-pane-progress-bar {
+    display: block;
+    width: 96px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-color);
+    overflow: hidden;
+}
+
+.plan-pane-progress-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--success-color);
+}
+
+/* Plan actions sit at the bottom of the pane, above its status line. */
+.plan-pane-toolbar {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--border-color);
+}
+
+.plan-pane-toolbar button {
+    padding: 3px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.plan-pane-toolbar button.plan-pane-primary {
+    border-color: var(--accent-color);
+    background: var(--accent-color);
+    color: var(--accent-contrast-text, #fff);
+}
+
+.plan-pane-toolbar button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.plan-pane-spacer {
+    flex: 1;
+}
+
+.plan-pane-items {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 8px 14px;
+    overflow: auto;
+    list-style: none;
+}
+
+.plan-pane-item {
+    display: flex;
+    gap: 8px;
+    padding: 5px 0;
+    font-size: 13px;
+    line-height: 1.4;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+}
+
+.plan-pane-item-icon {
+    display: inline-flex;
+    flex: 0 0 16px;
+    align-items: center;
+    justify-content: center;
+    /* One text line tall, so the icon centres on the step's first line. */
+    height: 1.4em;
+    color: var(--text-secondary);
+}
+
+.plan-pane-item-icon svg {
+    width: 14px;
+    height: 14px;
+}
+
+.plan-pane-item.in_progress .plan-pane-item-icon {
+    color: var(--accent-color);
+}
+
+.plan-pane-item.in_progress .plan-pane-item-step {
+    font-weight: 600;
+}
+
+.plan-pane-item.completed .plan-pane-item-icon {
+    color: var(--success-color);
+}
+
+.plan-pane-item.completed .plan-pane-item-step {
+    color: var(--text-secondary);
+}
+
+.plan-pane-empty {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.plan-pane-editor {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 8px 14px;
+    padding: 8px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: 12.5px/1.5 var(--font-family-mono, monospace);
+    resize: none;
+}
+
+.plan-pane-status {
+    padding: 4px 14px 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.plan-pane-status.error {
+    color: var(--danger-color, #e5484d);
+}
+
+.plan-pane-status.warning {
+    color: var(--warning-color);
+}
+
+.plan-pane-unavailable {
+    padding: 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+/* The plan now lives in the editor area; the add-on's floating panel and its
+   right-edge reservation are not used in Classic. */
+.plan-sidebar-root {
+    display: none !important;
+}
+
+:root:has(.plan-sidebar-root) {
+    --piclaw-shell-inset-right: 0px !important;
+}
+
+/* ── Settings tab (Visual-style settings editor) ── */
+.settings-tab-host {
+    height: 100%;
+    overflow: hidden;
+}
+
+.settings-dialog.settings-tab {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+}
+
+.settings-tab-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px;
+    color: var(--text-secondary);
+}
+
+/* ── Status bar ── */
+.workbench-statusbar {
+    position: fixed;
+    left: 0;
+    right: var(--piclaw-shell-inset-right, 0px);
+    bottom: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--workbench-statusbar-row-height);
+    padding: 0 8px var(--workbench-statusbar-inset);
+    box-sizing: content-box;
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+.workbench-statusbar-spacer {
+    flex: 1;
+}
+
+/* Model, usage and context, rendered here by the compose box. */
+.workbench-statusbar-compose {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.workbench-statusbar .compose-meta-row {
+    flex: 0 1 auto;
+    gap: 8px;
+    min-height: 0;
+    padding: 0;
+}
+
+.workbench-statusbar .compose-model-meta,
+.workbench-statusbar .compose-model-meta-subline {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+}
+
+.workbench-statusbar .compose-model-hint,
+.workbench-statusbar .compose-model-usage-hint {
+    max-width: 40vw;
+    font-size: 11px;
+    line-height: var(--workbench-statusbar-row-height);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.workbench-statusbar .compose-model-hint-btn {
+    align-self: center;
+}
+
+.workbench-statusbar .compose-context-pie svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* The model picker opens just above its trigger in the status bar rather than
+   over the compose box. Phones keep the full-screen picker sheet. */
+@media (min-width: 640px) {
+    .compose-model-catalogue.is-statusbar-anchored {
+        position: fixed;
+        left: clamp(12px, var(--model-popup-left, 12px), calc(100vw - min(680px, 100vw - 24px) - 12px));
+        right: auto;
+        bottom: var(--model-popup-bottom, 30px);
+        max-height: min(70vh, 620px, calc(100vh - var(--model-popup-bottom, 30px) - 12px));
+    }
+}
+
+.workbench-sidebar-footer:not(:has(.system-meters-hud, .allowances-panel)) {
+    display: none;
+}
+
+/* Meters as a single inline row in the status bar. */
+.system-meters-hud-statusbar,
+.system-meters-hud-sidebar {
+    position: static;
+    inset: auto;
+    transform: none;
+    pointer-events: auto;
+}
+
+.system-meters-hud-statusbar .system-meters-card {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.system-meters-hud-statusbar .system-meters-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: var(--workbench-statusbar-row-height);
+}
+
+.system-meters-hud-statusbar .system-meters-spark {
+    width: 24px;
+    height: 10px;
+}
+
+/* Values sit against their chart; a 4ch floor stops neighbours shifting as digits change. */
+.system-meters-hud-statusbar .system-meters-value {
+    min-width: 4ch;
+    text-align: left;
+}
+
+/* Footer details open into the visible area, not below the viewport. */
+.system-meters-hud-statusbar .system-meters-gpu-popover {
+    top: auto;
+    bottom: calc(100% + 6px);
+    right: 8px;
+    max-height: min(65vh, 520px, calc(var(--app-height) - var(--workbench-statusbar-height) - var(--workbench-statusbar-inset) - 16px));
+}
+
+/* Match drawer placement: each group gets the full width without smaller text.
+   No row gaps or fixed two-row reservation; the observer follows actual wrapping. */
+@media (max-width: 1023px), (orientation: portrait) {
+    :root {
+        --workbench-statusbar-row-height: 20px;
+    }
+
+    .workbench-statusbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+
+    .workbench-statusbar-spacer {
+        display: none;
+    }
+
+    /* Two lines on phones: the model summary on one, the meter values on the
+       next. Each line truncates rather than wrapping. */
+    .workbench-statusbar .compose-meta-row {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .workbench-statusbar .compose-model-meta {
+        /* Shrink when needed, but leave spare space after the context meter. */
+        flex: 0 1 auto;
+        flex-wrap: nowrap;
+        gap: 0 8px;
+    }
+
+    .workbench-statusbar .compose-model-meta-subline {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    /* The model name keeps its width (up to half the line); usage truncates. */
+    .workbench-statusbar .compose-model-hint {
+        flex: 0 0 auto;
+        max-width: 50%;
+    }
+
+    .workbench-statusbar .compose-model-hint-provider,
+    .workbench-statusbar .compose-model-usage-part.is-routed {
+        display: none;
+    }
+
+    /* The routed model was first only when there is no thinking level. */
+    .workbench-statusbar .compose-model-usage-part.is-routed:first-child + .compose-model-usage-part::before {
+        content: none;
+    }
+
+    .workbench-statusbar .compose-model-usage-hint {
+        max-width: 100%;
+    }
+
+    .workbench-statusbar .compose-context-pie {
+        height: var(--workbench-statusbar-row-height);
+        min-height: 0;
+    }
+
+    .system-meters-hud-statusbar .system-meters-card {
+        flex-wrap: wrap;
+        min-width: 0;
+        row-gap: 0;
+    }
+
+    .system-meters-hud-statusbar .system-meters-card:hover {
+        transform: none;
+    }
+
+    .system-meters-hud-statusbar .system-meters-row {
+        width: auto;
+        flex: 0 0 auto;
+    }
+
+    /* Meter values, not charts: CPU 5% • RAM 26% • BUF 1.0G • I/O 6.4%. */
+    .system-meters-hud-statusbar .system-meters-compact-summary {
+        flex-wrap: nowrap;
+        gap: 0 4px;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        line-height: var(--workbench-statusbar-row-height);
+    }
+
+    .system-meters-hud-statusbar .system-meters-compact-summary .system-meters-spark {
+        display: none;
+    }
+
+    .system-meters-hud-statusbar .system-meters-compact-summary .system-meters-label {
+        color: inherit;
+        font-weight: inherit;
+    }
+
+    .system-meters-hud-statusbar .system-meters-compact-summary > :is(.system-meters-compact-io, .system-meters-compact-gpu)::before {
+        content: '•';
+    }
+}
+
+/* The side bar foot already frames the meters; no card outline of their own. */
+.system-meters-hud-sidebar .system-meters-card {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+}
+
+.system-meters-hud-sidebar .system-meters-card:hover {
+    transform: none;
+}
+
+.system-meters-hud-sidebar .system-meters-row {
+    cursor: default;
+}
+
+/* In the side bar the plots take whatever width the side bar has. */
+.system-meters-hud-sidebar .system-meters-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+
+.system-meters-hud-sidebar .system-meters-spark {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Menus opened in the side bar extend past it; keep them above its divider. */
+.workbench-sidebar {
+    position: relative;
+    z-index: 51;
+}
+
+.workbench-splitter {
+    display: none;
+    width: 4px;
+    flex-shrink: 0;
+    cursor: col-resize;
+    position: relative;
+    z-index: 50;
+    touch-action: none;
+}
+
+.workbench-splitter::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 1px;
+    background: var(--border-color);
+    transition: background 0.15s;
+}
+
+.workbench-splitter:hover::after,
+.workbench-splitter:focus-visible::after,
+.workbench-splitter.dragging::after,
+.editor-splitter:focus-visible::after {
+    background: var(--accent-color);
+    width: 2px;
+}
+
+.workbench-splitter:focus-visible,
+.editor-splitter:focus-visible {
+    outline: none;
+}
+
+.app-shell.workbench-resizing .workbench-view-host,
+.app-shell.workbench-resizing .container {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workbench-view-host {
+        transition: none;
+    }
+}
+
+/* ── Wide placement ── */
+@media (min-width: 1024px) and (orientation: landscape) {
+    .workbench-sidebar {
+        display: flex;
+    }
+
+    .workbench-splitter {
+        display: block;
+    }
+
+    .workbench-splitter.at-edge {
+        display: none;
+    }
+
+    .app-shell[data-editor-collapsed="true"] > .editor-splitter::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 4px;
+        height: 32px;
+        transform: translate(-50%, -50%);
+        border-radius: 999px;
+        background: var(--border-color);
+    }
+
+    .app-shell[data-editor-collapsed="true"] > .editor-pane-container {
+        display: none;
+    }
+
+    .app-shell[data-editor-collapsed="true"] > .editor-splitter {
+        width: 10px;
+    }
+
+    /* Percentages follow the shell, which shrinks when an add-on docks on the right. */
+    .app-shell > .editor-pane-container {
+        max-width: calc(100% - var(--workbench-reserved, 0px) - var(--chat-pane-min-width, 320px) - 8px);
+    }
+}
+
+/* ── Drawer placement: narrow screens, or any screen with the activity bar
+   hidden. Only the global menu button remains until the drawer opens. ── */
+.workbench-sidebar.drawer.collapsed {
+    display: none;
+}
+
+.workbench-sidebar.drawer:not(.collapsed) {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    height: auto;
+    max-width: calc(100vw - 48px);
+    box-shadow: var(--shadow-lg, 0 8px 32px rgba(0, 0, 0, 0.25));
+}
+
+.workbench-sidebar.drawer .workbench-view-host {
+    width: min(300px, calc(100vw - 48px - var(--workbench-activity-width)));
+}
+
+.workbench-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    background: rgba(0, 0, 0, 0.32);
+}
+
+/* ── Sessions view ── */
+.sessions-sidebar-header {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    min-height: 36px;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.sessions-sidebar-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+/* A pinned session shows a small pin after its handle; pinning is in the row menu. */
+.sessions-sidebar-pinned {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--accent-color);
+}
+
+.sessions-sidebar-pinned svg {
+    width: 11px;
+    height: 11px;
+}
+
+/* Context use as a small ring after the age. */
+.sessions-sidebar-context-ring {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent-color) var(--session-context, 0%), var(--border-color) 0);
+    -webkit-mask: radial-gradient(closest-side, transparent 58%, #000 62%);
+    mask: radial-gradient(closest-side, transparent 58%, #000 62%);
+}
+
+.sessions-sidebar-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.sessions-sidebar-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: var(--spacing-sm);
+}
+
+.sessions-sidebar-search-clear {
+    position: absolute;
+    right: calc(var(--spacing-sm) + 4px);
+    font-size: 18px;
+    line-height: 1;
+}
+
+.sessions-sidebar-search input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 34px 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+}
+
+.sessions-sidebar-search input:focus {
+    border-color: var(--accent-color);
+}
+
+/* One consistent clear control, including Safari and Chromium's search fields. */
+.sessions-sidebar-search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.sessions-sidebar-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 var(--spacing-xs) var(--spacing-sm);
+}
+
+.sessions-sidebar-empty {
+    padding: var(--spacing-sm);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.sessions-sidebar-section-heading {
+    margin: 10px 8px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.sessions-sidebar-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.sessions-sidebar-item {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: var(--radius-md);
+}
+
+.sessions-sidebar-item:hover {
+    background: var(--bg-hover);
+}
+
+.sessions-sidebar-item.current {
+    background: var(--accent-soft, rgba(29, 155, 240, 0.1));
+}
+
+.sessions-sidebar-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sessions-sidebar-handle {
+    font: 600 12.5px/1.35 var(--font-family-mono, monospace);
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sessions-sidebar-item.current .sessions-sidebar-handle {
+    color: var(--accent-color);
+}
+
+.sessions-sidebar-meta {
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sessions-sidebar-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sessions-sidebar-line .sessions-sidebar-handle {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+/* Age, activity and context sit at the end of the line; the pin stays by the handle. */
+.sessions-sidebar-line .sessions-sidebar-age,
+.sessions-sidebar-line > :is(.sessions-sidebar-handle, .sessions-sidebar-pinned) + .sessions-sidebar-context-ring {
+    margin-left: auto;
+}
+
+.sessions-sidebar-activity {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success-color);
+    animation: sessions-sidebar-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes sessions-sidebar-pulse {
+    50% { opacity: 0.35; }
+}
+
+.sessions-sidebar-age {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.sessions-sidebar-age.active {
+    color: var(--success-color);
+    font-weight: 600;
+}
+
+.sessions-sidebar-preview {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.sessions-sidebar-preview.live {
+    color: var(--text-primary);
+}
+
+.sessions-sidebar-preview.tool {
+    -webkit-line-clamp: 1;
+    font-family: var(--font-family-mono, monospace);
+    font-size: 11.5px;
+}
+
+.sessions-sidebar-preview-label {
+    font-family: var(--font-family, inherit);
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--success-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sessions-sidebar-activity {
+        animation: none;
+    }
+}
+
+/* ── Phone editor sheet ──
+   Below 640px the editor covers the chat instead of squeezing beside it.
+   "Chat" collapses it (tabs stay open); "Editor" brings it back. */
+.editor-pane-back,
+.editor-pane-restore {
+    display: none;
+}
+
+@media (max-width: 639px) {
+    .app-shell.editor-open:not([data-editor-collapsed="true"]) > .editor-pane-container {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        width: 100% !important;
+        min-width: 0;
+        max-width: none;
+        background: var(--bg-primary);
+    }
+
+    .app-shell.editor-open > .editor-splitter {
+        display: none;
+    }
+
+    .app-shell[data-editor-collapsed="true"] > .editor-pane-container {
+        display: none;
+    }
+
+    .editor-pane-back,
+    .editor-pane-restore {
+        align-items: center;
+        gap: 4px;
+        min-height: 28px;
+        padding: 0 10px 0 8px;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-full);
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: var(--shadow-sm);
+    }
+
+    .editor-pane-back svg,
+    .editor-pane-restore svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    /* Sits in the tab strip's leading space; the strip is shifted to make room. */
+    .app-shell.editor-open:not([data-editor-collapsed="true"]) > .editor-pane-back {
+        display: inline-flex;
+        position: absolute;
+        top: calc(env(safe-area-inset-top, 0px) + 4px);
+        left: 6px;
+        z-index: 41;
+    }
+
+    .app-shell.editor-open:not([data-editor-collapsed="true"]) > .editor-pane-container .tab-strip {
+        padding-left: 76px;
+    }
+
+    /* Next to the global menu button while the editor is collapsed. */
+    .app-shell.editor-open[data-editor-collapsed="true"] > .editor-pane-restore {
+        display: inline-flex;
+        position: absolute;
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        left: 44px;
+        z-index: 12;
+    }
+
+    /* The global menu would cover the sheet's tab strip. */
+    body:has(.app-shell.editor-open:not([data-editor-collapsed="true"])) .timeline-menu-portal {
+        visibility: hidden;
+    }
+}
+
+/* ── Global menu ──
+   With the activity bar shown the menu button is the bar's top item and the
+   menu opens beside the bar; otherwise it floats at the chat's top-left. */
+.timeline-menu-portal.in-activity-bar .timeline-menu-btn {
+    width: var(--workbench-activity-width);
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-left: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+}
+
+.timeline-menu-portal.in-activity-bar .timeline-menu-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.timeline-menu-portal.in-activity-bar .timeline-menu-btn:hover,
+.timeline-menu-portal.in-activity-bar .timeline-menu-btn:focus-visible {
+    color: var(--text-primary);
+    outline: none;
+}
+
+.timeline-menu-portal.in-activity-bar .timeline-menu-btn.active {
+    color: var(--text-primary);
+    border-left-color: var(--accent-color);
+}
+
+.timeline-menu-portal.in-activity-bar .timeline-menu-dropdown {
+    top: 4px;
+    left: calc(var(--workbench-activity-width) + 4px);
+}
+
+.timeline-menu-dropdown {
+    min-width: 230px;
+}
+
+/* Every item lines up after the check column. */
+.timeline-menu-dropdown .workspace-menu-item:not(.timeline-menu-check) {
+    padding-left: 30px;
+}
+
+.timeline-menu-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+}
+
+.timeline-menu-check-mark {
+    display: inline-flex;
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    color: var(--accent-color);
+}
+
+.timeline-menu-check-mark svg {
+    width: 14px;
+    height: 14px;
+}
+
+.timeline-menu-check-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.timeline-menu-hint {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.workbench-activity-meters.is-on {
+    color: var(--accent-color);
+}
+
+/* Provider allowances are separate from the machine meters and session scroll. */
+.workbench-sidebar {
+    --allow-over: var(--warning-color, var(--error-color));
+    --allow-under: var(--success-color);
+    --allow-shared: var(--accent-color);
+    --allow-track: var(--border-color);
+}
+.workbench-activity-allowances.is-on { color: var(--accent-color); }
+.workbench-activity-allowances:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -3px; }
+.allowances-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: min(360px, calc(var(--app-height, 100dvh) * 0.4));
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 11px;
+    overflow: hidden;
+}
+.allowances-header, .allowances-actions, .allowance-account > summary, .allowance-indicators {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+}
+.allowances-header, .allowances-legend { padding: 5px 8px; }
+.allowances-header { border-bottom: 1px solid var(--border-color); }
+.allowances-header h2 { margin: 0; font-size: 13px; }
+.allowances-panel small, .allowances-legend { color: var(--text-secondary); font-size: 10px; }
+.allowances-stack { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 6px; }
+.allowances-stack:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.allowances-stack p { margin: 5px 3px; }
+.allowances-legend { border-top: 1px solid var(--border-color); }
+.allowance-account + .allowance-account, .allowance-window + .allowance-window { border-top: 1px solid var(--border-color); }
+.allowances-panel summary { list-style: none; cursor: pointer; min-height: 25px; }
+.allowances-panel summary::-webkit-details-marker { display: none; }
+.allowances-panel summary::before { content: '▸'; margin-right: 4px; color: var(--text-secondary); }
+.allowances-panel details[open] > summary::before { content: '▾'; }
+.allowances-panel summary:hover { background: var(--bg-secondary); }
+.allowance-account > summary { justify-content: flex-start; min-height: 34px; padding: 3px; }
+.allowance-account > summary::before { margin-right: 0; }
+.allowance-name { font-size: 12px; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
+.allowance-name small { font-weight: 400; }
+.allowance-indicators { margin-left: auto; gap: 3px; flex: none; white-space: nowrap; }
+.allowance-ring {
+    display: grid;
+    place-items: center;
+    position: relative;
+    isolation: isolate;
+    width: 25px;
+    height: 25px;
+    color: var(--text-secondary);
+    font-size: 8px;
+    font-weight: 750;
+}
+.allowance-icon-ring { width: 27px; height: 27px; font-size: 9px; color: var(--text-primary); }
+.allowance-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 50%;
+    background: conic-gradient(var(--allow-shared) 0% var(--allow-shared-end), var(--allow-gap) var(--allow-shared-end) var(--allow-gap-end), var(--allow-track) var(--allow-gap-end));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), black 0);
+}
+.allowance-account-body { margin: 0 2px 5px 14px; padding: 3px 0 1px 7px; border-left: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.allowance-window { padding: 4px 0; }
+.allowance-window-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.allowance-window-title span, .allowance-facts dt { color: var(--text-secondary); }
+.allowance-bar {
+    position: relative;
+    height: 5px;
+    margin: 5px 0;
+    border-radius: 4px;
+    background: linear-gradient(to right, var(--allow-shared) 0% var(--allow-shared-end), var(--allow-gap) var(--allow-shared-end) var(--allow-gap-end), var(--allow-track) var(--allow-gap-end));
+}
+.allowance-bar i { position: absolute; top: -2px; bottom: -2px; left: var(--allow-elapsed); border-left: 1px solid var(--text-primary); }
+.allowance-parts, .allowance-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 5px; font-variant-numeric: tabular-nums; }
+.allowance-facts { margin: 3px 0; }
+.allowance-facts dd, .allowance-parts span:nth-child(even) { margin: 0; text-align: end; }
+.allowance-ahead { color: var(--allow-over); }
+.allowance-behind { color: var(--allow-under); }

@@ -15,7 +15,7 @@ Gi shares pinned Piclaw browser components and Pi/Piclaw configuration files, bu
 
 ## Shared browser compliance
 
-`make fixtures-vibes` runs the suite pinned at `references/fixtures-vibes` (`bb7786f`) on Chromium and WebKit at phone, tablet and desktop sizes. `tests/fixtures-vibes/profile.json` declares the capabilities Gi claims, and `tests/fixtures-vibes/skips.json` lists every scenario Gi does not pass, with its reason. A failure that is not listed, a capability skip that is not listed, or a listed scenario that now passes fails the report gate.
+`make fixtures-vibes` runs the suite pinned at `tests/web-fixtures` (`bb7786f`) on Chromium and WebKit at phone, tablet and desktop sizes. `tests/web-fixtures/profile.json` declares the capabilities Gi claims, and `tests/web-fixtures/skips.json` lists every scenario Gi does not pass, with its reason. A failure that is not listed, a capability skip that is not listed, or a listed scenario that now passes fails the report gate.
 
 The last full run started on 2026-10-04 at 20:46:28 UTC with Gi `5a68f4005a9fdab60d72808579c0c483536f07d1` and fixtures `6e49ae1dfb0c6ca900a9173ecc80817c12fd77cb`. It finished on 2026-10-05 after 388.5 minutes. Playwright recorded 1,233 passed tests, 280 failed, 71 skipped and zero flaky results across the six projects.
 
@@ -24,7 +24,7 @@ The last full run started on 2026-10-04 at 20:46:28 UTC with Gi `5a68f4005a9fdab
 | Original full4 gate | 316 | 185 | 1 | 3 | 49 | 78 |
 | Same results, reconciled skips on 2026-10-05 | 316 | 185 | 0 | 3 | 50 | 78 |
 
-The original gate failed because mandatory-core scenarios still used `capability-absent`, `@ux-extra-004/005` and `@ux-editor-007` had stale skips despite passing, and Vim scenario `@ux-editor-009` failed in all six projects without an issue-backed entry. The corrected skips file uses `not-implemented` for core workflows, removes those three passing entries and adds editor009 under [gi#46](https://github.com/rcarmo/gi/issues/46). Re-running only `make -C references/fixtures-vibes report` against the existing `compliance.json` gives `Gate: OK`; no browser tests were rerun. This gate accepts the issue-backed failure inventory, not feature completeness. Reports and the raw results are in `references/fixtures-vibes/test-results/`; an archived report is in [full4](implementation/maintenance/fixtures-vibes-full4.md).
+The original gate failed because mandatory-core scenarios still used `capability-absent`, `@ux-extra-004/005` and `@ux-editor-007` had stale skips despite passing, and Vim scenario `@ux-editor-009` failed in all six projects without an issue-backed entry. The corrected skips file uses `not-implemented` for core workflows, removes those three passing entries and adds editor009 under [gi#46](https://github.com/rcarmo/gi/issues/46). Re-running only `make -C tests/web-fixtures report` against the existing `compliance.json` gives `Gate: OK`; no browser tests were rerun. This gate accepts the issue-backed failure inventory, not feature completeness. Reports and the raw results are in `tests/web-fixtures/test-results/`; an archived report is in [full4](implementation/maintenance/fixtures-vibes-full4.md).
 
 The earlier 13:24 UTC run on `88e5b13` had a single `@ux-chat-lifecycle-009` WebKit `page.goto` engine error. It passed in the other five projects and in 10 of 10 repeats afterwards. Full4 passes that scenario. Focused checks also passed for `/theme` and `/tint` (90/90), avatar manifest icons (54/54), and confirmed cascade deletion with cancel/retry (36/36).
 
@@ -124,8 +124,8 @@ Dated plans and audits keep their original scope: the [UX audit][audit], the [fu
 [checklist]: checklists/implementation.md
 [plan]: implementation/plans/full-web-tui-parity-plan.md
 
-## Shared front-end ownership
+## Classic frontend ownership
 
-The front-end sources and embedded assets live in `references/fixtures-vibes/ui/classic`. Gi imports `giui.Static` and `giui.ThemeCatalogue` from that module. Front-end changes are made upstream and arrive through submodule updates. Go backends, integration tests and publication remain in Gi.
+Gi owns the Classic frontend, build and embedded assets in `ui/classic/`. The `piclaw/web-4.0.8/` tree records the upstream source revision; `src/` contains Gi’s integration. This migration changes the workbench layout without adding Piclaw-only backend features.
 
 Widget and Plan browser workflows pass independent six-project acceptance ([widgets](internal/dashboard-widgets.md), [Plan](internal/session-plan.md)). The profile now claims `@cap-widgets` and `@cap-plan-sidebar`.

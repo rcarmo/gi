@@ -2,7 +2,7 @@
 
 All **21** tracked Gherkin files are in this tree: Gi-specific, terminal and search contracts. The shared browser scenarios are not copied here; they live only in the fixtures-vibes suite.
 
-Browser compliance now uses the shared fixtures-vibes suite at `references/fixtures-vibes` (pinned to `f796ddf`, Piclaw 3.2.5 scenarios) and its scenario report; current results are in [the feature matrix](../docs/feature-parity.md#shared-browser-compliance). Gi keeps no copy of the Classic or shared Gherkin, and no upstream snapshots. Non-duplicated native browser probes moved from `tests/ux/` to `tests/web-regression/`; runtime, adapter and provenance checks remain under `tests/ux/`. See [the current browser guide](../tests/ux/README.md). Rows without a shared suite test have no shared browser evidence.
+Browser compliance now uses the shared fixtures-vibes suite at `tests/web-fixtures` (pinned to `f796ddf`, Piclaw 3.2.5 scenarios) and its scenario report; current results are in [the feature matrix](../docs/feature-parity.md#shared-browser-compliance). Gi keeps no copy of the Classic or shared Gherkin, and no upstream snapshots. Non-duplicated native browser probes moved from `tests/ux/` to `tests/web-regression/`; runtime, adapter and provenance checks remain under `tests/ux/`. See [the current browser guide](../tests/ux/README.md). Rows without a shared suite test have no shared browser evidence.
 
 The earlier installed-reference checks and bounded Gi journeys are in [the web UX oracle matrix](../docs/implementation/audits/web-ux-oracle-matrix-2026-09-28.md). Full acceptance requires independent Piclaw (or Pi for terminal) observations for each clause and failure path.
 

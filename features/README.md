@@ -2,7 +2,7 @@
 
 All tracked Gherkin files live here. The folders separate ownership and evidence scope:
 
-- `ux/classic/` and `ux/shared-canonical-ux.feature`: Gi's local web UX contracts, aligned with installed Piclaw 3.2.4. The browser scenarios Gi is tested against now come from the shared fixtures-vibes suite (`references/fixtures-vibes`); see [the browser test guide](../tests/ux/README.md) and [the validation ledger](VALIDATION.md).
+- `ux/classic/` and `ux/shared-canonical-ux.feature`: Gi's local web UX contracts, aligned with installed Piclaw 3.2.4. The browser scenarios Gi is tested against now come from the shared fixtures-vibes suite (`tests/web-fixtures`); see [the browser test guide](../tests/ux/README.md) and [the validation ledger](VALIDATION.md).
 - `ux/upstream/`: byte-preserved historical Classic and Shared snapshots. Source paths in `SHA256SUMS` remain those of the upstream checkout. The catalogue checks the bytes; these are provenance fixtures, not active tests.
 - `ux/oracle/`: isolated reference-only browser scenarios. They do not award Gi parity.
 - `ux/additions/`: Piclaw additions outside the frozen Classic/Shared corpus; their criteria require separate acceptance.

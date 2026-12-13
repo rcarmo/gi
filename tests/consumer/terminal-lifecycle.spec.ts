@@ -1,5 +1,5 @@
-import { test, expect } from '../fixtures-vibes/profiled-fixtures';
-import { editorFile, tab, removeFiles } from '../../references/fixtures-vibes/suite/workspace';
+import { test, expect } from '../web-fixtures/profiled-fixtures';
+import { editorFile, tab, removeFiles } from '../../tests/web-fixtures/suite/workspace';
 
 // Shared keyboard assertions remain upstream; this checks Gi's real teardown
 // boundary and the late xterm viewport callback seen in independent acceptance.

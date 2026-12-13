@@ -1,6 +1,6 @@
 # Gi browser tests
 
-Browser compliance uses the shared [fixtures-vibes](https://github.com/rcarmo/fixtures-vibes) suite, checked out at `references/fixtures-vibes` and pinned to **`6e49ae1`** (Piclaw 3.2.5 scenarios). Gi keeps no second scenario catalogue or parity report.
+The frozen Classic compliance corpus is tracked in [`tests/web-fixtures/`](../web-fixtures/). Run the offline Piclaw v4 workbench fixture separately with `make test-web-v4-visual`.
 
 ```sh
 make fixtures-vibes       # Chromium/WebKit × phone/tablet/desktop, zero retries, report gate
@@ -12,9 +12,9 @@ make test-web-regression  # Gi-only browser race/recovery regressions
 
 ## Shared compliance
 
-`tests/fixtures-vibes/profile.json` declares lifecycle commands, the capabilities Gi claims, selectors and tool names. `tests/fixtures-vibes/skips.json` lists every scenario Gi does not pass, with a reason: `capability-absent` (with the capability), `known-defect` or `not-implemented` (with the Gi issue). Listed scenarios still run. The report gate fails on an unlisted failure, an unlisted capability skip, or a listed scenario that passes.
+`tests/web-fixtures/profile.json` declares lifecycle commands, the capabilities Gi claims, selectors and tool names. `tests/web-fixtures/skips.json` lists every scenario Gi does not pass, with a reason: `capability-absent` (with the capability), `known-defect` or `not-implemented` (with the Gi issue). Listed scenarios still run. The report gate fails on an unlisted failure, an unlisted capability skip, or a listed scenario that passes.
 
-`make fixtures-vibes` builds `bin/gi-fixtures-vibes` with the `fixtures_vibes` build tag, so the suite's fixture model and seeded workspace are available. Results are written under `references/fixtures-vibes/test-results/`:
+`make fixtures-vibes` builds `bin/gi-fixtures-vibes` with the `fixtures_vibes` build tag, so the suite's fixture model and seeded workspace are available. Results are written under `tests/web-fixtures/test-results/`:
 
 - `compliance-report-gi.md` and `.json`: per-scenario status and gate problems;
 - `evidence-gi.json`: passing test titles by scenario and project;
@@ -22,7 +22,7 @@ make test-web-regression  # Gi-only browser race/recovery regressions
 
 The latest results and the list of unpassed scenarios are in [the feature matrix](../../docs/feature-parity.md#shared-browser-compliance). Scenarios reported as `no-suite-test` have no shared browser evidence.
 
-To debug one scenario without a full run, start a disposable stack with the fixture model and a `fixtures_vibes` build, then run Playwright from `references/fixtures-vibes` with `--grep "@ux-..."` and a profile that points at it.
+To debug one scenario without a full run, start a disposable stack with the fixture model and a `fixtures_vibes` build, then run Playwright from `tests/web-fixtures` with `--grep "@ux-..."` and a profile that points at it.
 
 ## Gi regressions
 
@@ -40,4 +40,4 @@ Run browser tests with `PI_CODING_AGENT_DIR` and `GI_CODING_AGENT_DIR` unset, so
 
 ## Shared front-end module
 
-Gi imports its embedded UI from `references/fixtures-vibes/ui/classic`. Front-end sources, build scripts and source-dependent unit tests are maintained there by the fixtures-vibes owner. `make build-web` delegates to that module; `make test-web-adapters` runs both the retained backend adapter tests and the module's front-end tests. Browser integration tests remain in Gi and run against its backend.
+Gi imports its embedded UI from `ui/classic`. Front-end sources, build scripts and source-dependent unit tests are maintained there by the fixtures-vibes owner. `make build-web` delegates to that module; `make test-web-adapters` runs both the retained backend adapter tests and the module's front-end tests. Browser integration tests remain in Gi and run against its backend.

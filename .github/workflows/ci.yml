@@ -20,8 +20,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -44,7 +42,7 @@ jobs:
       - name: Install web dependencies
         run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
 
       - name: Build web assets
         run: bun run build:web
@@ -89,8 +87,6 @@ jobs:
         project: [chromium-phone, chromium-tablet, chromium-desktop, webkit-phone, webkit-tablet, webkit-desktop]
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -106,10 +102,8 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bun x playwright install --with-deps chromium webkit
-      - name: Install shared suite browser revision
-        run: cd references/fixtures-vibes && bun x playwright install --with-deps chromium webkit
       - run: make build-web
       - run: make fixtures-vibes-focused FIXTURES_SPEC_ARGS="--project=${{ matrix.project }}"
         env:
@@ -142,8 +136,6 @@ jobs:
     needs: classic-compliance
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -153,7 +145,7 @@ jobs:
         run: |
           eval "$(make -s test-env RACE=)"
           for name in PROJECT_TMP_ROOT GI_TEST_RUN_ROOT TMPDIR TMP TEMP BUN_INSTALL_CACHE_DIR BUN_RUNTIME_TRANSPILER_CACHE_PATH; do printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"; done
-      - run: cd references/fixtures-vibes && bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:
           pattern: shared-results-*
@@ -168,8 +160,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -185,7 +175,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bun x playwright install --with-deps chromium
       - run: make test-ux-passkeys
       - name: Retain concise run measurements
@@ -208,8 +198,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -235,7 +223,7 @@ jobs:
         run: make test-ux-slash
       - name: Install native editor consumer runner
         run: |
-          cd references/fixtures-vibes
+          cd ui/classic
           bun install --frozen-lockfile
           bun x playwright install --with-deps chromium webkit
       - name: Verify native workspace editor contract
@@ -260,8 +248,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -277,7 +263,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bun x playwright install --with-deps chromium webkit
       - name: Verify compose surface and resize ownership
         run: make test-ux-compose-surface
@@ -305,8 +291,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -322,7 +306,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bun x playwright install --with-deps chromium webkit
       - name: Verify browser voice-input ownership contract
         run: make test-ux-voice-input
@@ -346,8 +330,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -363,7 +345,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bun x playwright install --with-deps chromium webkit
       - run: make test-ux-context-meter test-ux-compaction
       - name: Retain concise run measurements
@@ -386,8 +368,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -403,7 +383,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bun x playwright install --with-deps chromium webkit
       - run: make test-ux-notifications
       - name: Retain concise run measurements
@@ -426,8 +406,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -465,8 +443,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -483,7 +459,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium webkit
       - run: make test-web-basic-send test-web-basic-controls
       - name: Verify captured Stop reconnect evidence without Shared36 parity credit
@@ -508,8 +484,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -546,8 +520,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -584,8 +556,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -602,7 +572,7 @@ jobs:
           done
       - run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium webkit
       - run: make test-ux-thinking
       - name: Retain concise run measurements
@@ -629,8 +599,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
@@ -665,8 +633,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -689,7 +655,7 @@ jobs:
       - name: Install web dependencies
         run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
 
       - name: Build web assets
         run: bun run build:web

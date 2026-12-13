@@ -41,6 +41,7 @@ help:
 		"  make test-ux-parity   Alias for pinned shared Classic compliance" \
 		"  make fixtures-vibes   Run pinned shared Classic compliance (six projects)" \
 		"  make test-web-adapters Run Gi web adapter unit tests" \
+		"  make test-web-v4-visual Run the offline Piclaw v4 workbench fixture" \
 		"  make test-web-regression Run Gi-only browser regressions" \
 		"" \
 		"Isolated test instance" \
@@ -368,7 +369,7 @@ check: test vet build-web bun-checks test-web-adapters test-ux
 FIXTURES_RUNTIME_PROFILE_DIR ?= $(GI_TEST_RUN_ROOT)/profiles/runtime
 # The pinned bundle is already built. Rebuild only for explicit frontend work.
 FIXTURES_BUILD_WEB ?= 0
-FIXTURES_PROFILE ?= $(CURDIR)/tests/fixtures-vibes/profile.json
+FIXTURES_PROFILE ?= $(CURDIR)/tests/web-fixtures/profile.json
 export FIXTURES_RUN_ROOT := $(GI_TEST_RUN_ROOT)/fixtures
 export FIXTURES_KEEP_ROOTS ?= 0
 export GI_FIXTURE_PROFILE_DIR := $(if $(filter 1,$(PROFILING)),$(FIXTURES_RUNTIME_PROFILE_DIR))
@@ -519,7 +520,11 @@ test-ux-steer: build-web
 test-web-adapters:
 	$(BUN) test ./tests/ux/support/ && $(MAKE) -C $(GI_UI) test
 
-.PHONY: test-web-adapters test-web-regression test-web-regression-list test-ux-parity test-ux-parity-regression
+test-web-v4-visual: build
+	$(PLAYWRIGHT) install chromium
+	GI_BINARY="$(abspath $(BIN_DIR)/gi)" bash scripts/test-web-v4-visual.sh -- $(PLAYWRIGHT_ARGS)
+
+.PHONY: test-web-adapters test-web-v4-visual test-web-regression test-web-regression-list test-ux-parity test-ux-parity-regression
 test-ux-parity: fixtures-vibes
 
 # Gi-only race/recovery regressions; no shared-scenario accounting.
@@ -1121,13 +1126,13 @@ test-tool-duration-pty:
 test-terminal-lifecycle-consumer:
 	mkdir -p $(BIN_DIR)
 	$(GO) build -tags fixtures_vibes -o $(BIN_DIR)/gi-fixtures-vibes ./cmd/gi
-	GI_FIXTURE_BIN=$(abspath $(BIN_DIR)/gi-fixtures-vibes) FIXTURES_PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json $(PLAYWRIGHT) test -c playwright.consumer.config.ts tests/consumer/terminal-lifecycle.spec.ts --project chromium-desktop --project webkit-desktop --repeat-each 3
+	GI_FIXTURE_BIN=$(abspath $(BIN_DIR)/gi-fixtures-vibes) FIXTURES_PROFILE=$(CURDIR)/tests/web-fixtures/profile.json $(PLAYWRIGHT) test -c playwright.consumer.config.ts tests/consumer/terminal-lifecycle.spec.ts --project chromium-desktop --project webkit-desktop --repeat-each 3
 
 .PHONY: test-terminal-reattach-consumer
 test-terminal-reattach-consumer: $(TESTPROFILE)
 	mkdir -p $(BIN_DIR)
 	$(GO) build -tags fixtures_vibes -o $(BIN_DIR)/gi-fixtures-vibes ./cmd/gi
-	GI_FIXTURE_BIN=$(abspath $(BIN_DIR)/gi-fixtures-vibes) FIXTURES_PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json scripts/run-playwright.sh test -c playwright.consumer.config.ts tests/consumer/terminal-reattach.spec.ts --project chromium-desktop --project webkit-desktop --repeat-each 3
+	GI_FIXTURE_BIN=$(abspath $(BIN_DIR)/gi-fixtures-vibes) FIXTURES_PROFILE=$(CURDIR)/tests/web-fixtures/profile.json scripts/run-playwright.sh test -c playwright.consumer.config.ts tests/consumer/terminal-reattach.spec.ts --project chromium-desktop --project webkit-desktop --repeat-each 3
 
 .PHONY: test-program-status-reader
 test-program-status-reader:

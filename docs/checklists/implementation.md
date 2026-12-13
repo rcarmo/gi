@@ -1,3 +1,9 @@
+### Piclaw v4 Classic workbench
+
+- [x] Move the Classic sources, Go embed package and compatibility corpus into Gi; remove the `fixtures-vibes` Git submodule.
+- [x] Mount the v4 activity rail, Sessions, Explorer, Plan and Settings tabs, status bar and mobile composer on existing Gi services.
+- [x] Add an offline fixture and desktop/mobile screenshot baselines. See the [scope and verification notes](../implementation/web/piclaw-v4-visual-assessment.md#verification).
+
 ### Durable semantics repairs (#83–#94)
 
 - [x] #94: keep compaction summaries in durable/raw history, never conversation pages/search. Store and HTTP regressions pass; automatic/manual compaction WebKit desktop regressions pass (2 tests), including reload and normal continuation. `make vet RACE=` passes. SSE already publishes lifecycle metadata only, with no summary post.
@@ -97,7 +103,7 @@ The dated entries below are a working log; their test counts describe the code a
   - Terminal: `gi` starts the TUI by default; Pi's chrome, colours, selectors, keybindings, `/settings`, `/tree`, `/fork`, `/clone`, `/scoped-models`, `/login`, `/logout`, `/compact [instructions]`, `/export`, `/import`, `/share`, custom themes; idle CPU from about 21% to 3%.
   - Runtime: model-written compaction summaries; interrupted turns held instead of replayed; Pi's structured system prompt and context files; `.gi` then `.pi` configuration lookup; Copilot model list and catalogue refresh; `go-ai` v1.0.1.
   - Web: Piclaw-format keychain with Settings → Keychain and shell substitution; shell environment overrides; Settings General (upload limit), Models filter, Appearance presets/tint/output padding, Keyboard; Piclaw 3.2.5 context meter; numeric message references; messages tool search/get.
-  - Tests: owner UX suite migrated onto fixtures-vibes, now pinned at `6e49ae1`; unpassed scenarios listed in `tests/fixtures-vibes/skips.json` with issues.
+  - Tests: owner UX suite migrated onto fixtures-vibes, now pinned at `6e49ae1`; unpassed scenarios listed in `tests/web-fixtures/skips.json` with issues.
   - Removed Gi's copies of the shared Gherkin (`features/ux/`), the upstream snapshots and their provenance checks; the passkey ledger reads the suite's feature.
   - Retired the Piclaw 3.2.4 pins: the vendored SVG and status sources are re-pinned to 3.2.5 (only the status panel's `i18n.ts` changed), and the 3.2.4 oracle probes and their `test-piclaw-*` targets are removed.
 

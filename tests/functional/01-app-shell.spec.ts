@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 
 // The shared frontend owns the installed renderer; root dependencies are
 // test tooling and may have a different KaTeX version.
-const katexVersion = JSON.parse(readFileSync(new URL('../../references/fixtures-vibes/ui/classic/node_modules/katex/package.json', import.meta.url), 'utf8')).version;
+const katexVersion = JSON.parse(readFileSync(new URL('../../ui/classic/node_modules/katex/package.json', import.meta.url), 'utf8')).version;
 import { BASE_URL, loadPageCollectingErrors, waitForAppShell } from './helpers';
 
 test.describe('App shell', () => {
@@ -42,8 +42,8 @@ test.describe('App shell', () => {
     const input = page.getByRole('textbox', { name: 'Message (Enter to send, Shift+Enter for newline)...', exact: true });
     await input.fill('functional settings draft');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+    await page.getByRole('menuitem', { name: 'Settings…', exact: true }).click();
+    const dialog = page.getByRole('region', { name: 'Settings', exact: true });
     await expect(dialog.locator('.settings-dialog-title')).toHaveText('Settings');
     await expect(dialog.getByText('Active instance settings · read-only')).toBeVisible();
     await expect(dialog.locator('.gi-settings-values')).toContainText('test-model');
@@ -71,14 +71,14 @@ test.describe('App shell', () => {
     await expect(dialog.getByRole('region', { name: 'Provider openai', exact: true })).toBeVisible();
     await expect(dialog.getByText(/not verified remotely/)).toBeVisible();
     await expect(dialog.getByRole('region', { name: 'Provider anthropic', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close Settings', exact: true }).click(); await expect(dialog).toHaveCount(0);
     await expect(input).toHaveValue('functional settings draft');
   });
 
   test('Gi appearance saves only a browser preference and restores it after reload', async ({ page }) => {
     await page.goto(BASE_URL); await waitForAppShell(page);
     await page.keyboard.press('Control+,');
-    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+    const dialog = page.getByRole('region', { name: 'Settings', exact: true });
     await dialog.getByRole('button', { name: 'Appearance', exact: true }).click();
     await dialog.getByRole('radio', { name: 'Monokai Original', exact: true }).check();
     await expect(page.locator('html')).toHaveAttribute('data-color-theme', 'monokai');
@@ -280,7 +280,7 @@ test('session typeahead moves native active descendant from a substring to a pre
  expect((await request.patch(`/api/sessions/${substring.id}`,{data:{action:'pin',pinned:true}})).status()).toBe(200);
  await page.addInitScript(id=>localStorage.setItem('gi_session_id',id),main.id);await page.goto(BASE_URL);await waitForAppShell(page);
  const input=page.getByRole('textbox',{name:'Message (Enter to send, Shift+Enter for newline)...',exact:true});await input.fill('functional typeahead draft');
- const trigger=page.getByRole('button',{name:/Manage sessions for/}).last();await trigger.click();const search=page.getByRole('searchbox',{name:'Search sessions',exact:true});await search.fill(token);
+ const trigger=page.getByRole('button',{name:/Manage sessions for/}).last();await trigger.click();const search=page.getByTestId('session-popup').getByRole('searchbox',{name:'Search sessions',exact:true});await search.fill(token);
  const row=(id:string)=>page.locator(`[id="compose-session-option-gi%3A${id}"]`);await row(substring.id).focus();await row(substring.id).press('a');await expect(page.getByRole('listbox',{name:'Sessions and agents',exact:true})).toHaveAttribute('aria-activedescendant',`compose-session-option-gi%3A${prefix.id}`);await expect(row(prefix.id)).toHaveAttribute('aria-selected','true');await expect(search).toHaveValue(token);
  await page.keyboard.press('Enter');await expect.poll(()=>page.evaluate(()=>localStorage.getItem('gi_session_id'))).toBe(prefix.id);await expect(input).toHaveValue('');await trigger.click();await row(main.id).click();await expect(input).toHaveValue('functional typeahead draft');expect((await(await request.get(`/api/sessions/${main.id}/turns`)).json()).turns||[]).toEqual([]);
 });

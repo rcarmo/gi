@@ -1,6 +1,6 @@
-import { test, expect } from '../fixtures-vibes/profiled-fixtures';
-import { shell } from '../../references/fixtures-vibes/suite/keychain';
-import { editorFile, editorText, openWorkspace, removeFiles, save, typeInEditor, uncoverEditor } from '../../references/fixtures-vibes/suite/workspace';
+import { test, expect } from '../web-fixtures/profiled-fixtures';
+import { shell } from '../../tests/web-fixtures/suite/keychain';
+import { editorFile, editorText, openWorkspace, removeFiles, save, typeInEditor, uncoverEditor } from '../../tests/web-fixtures/suite/workspace';
 
 // Separate consumer contract for the lazy-loader SSE refresh boundary.
 test('@ux-workspace-019 Gi consumer: clean external refresh retains revision for the next save', async ({ page, runtime, sel }) => {

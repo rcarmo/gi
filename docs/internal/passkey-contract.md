@@ -1,6 +1,6 @@
 # Single-user passkey Settings contract
 
-The scenarios are `references/fixtures-vibes/features/classic/settings/single-user-passkey-settings.feature` in the shared fixtures-vibes suite. Gi no longer keeps its own copy. That copy was taken from Piclaw commit `b531ea3` (2026-09-24) and had the same 26 scenarios and IDs; the shared version drops the Visual-skin examples.
+The scenarios are `tests/web-fixtures/features/classic/settings/single-user-passkey-settings.feature` in the shared fixtures-vibes suite. Gi no longer keeps its own copy. That copy was taken from Piclaw commit `b531ea3` (2026-09-24) and had the same 26 scenarios and IDs; the shared version drops the Visual-skin examples.
 
 The 26 scenarios/outlines describe **upstream** implementation and browser evidence, not Gi support. Gi now has an opt-in native WebAuthn store, one-use challenges, registration/assertion verification and multi-key management APIs. Its Chromium virtual-authenticator tests now also drive Settings enrolment/management and passkey login. All 26 complete scenarios remain formally unmapped; a [per-case review](../implementation/audits/passkey-scenario-review.md) distinguishes candidate, partial and manual gaps. Policy controls now have native race and browser confirmation coverage; Visual skin and physical devices are not covered. The upstream `@implemented` and `@browser-verified` tags are retained as source text, not Gi credit. See the [backend contract](passkeys.md).
 

@@ -1,4 +1,4 @@
-import { test as shared, expect } from '../fixtures-vibes/profiled-fixtures';
+import { test as shared, expect } from '../web-fixtures/profiled-fixtures';
 
 // Gi-only consumer contracts: no shared catalogue ID, capability or skip is
 // changed. Retain the real runtime lifecycle and browser profiling fixtures.

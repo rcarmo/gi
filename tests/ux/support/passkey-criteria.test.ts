@@ -21,7 +21,7 @@ const checkDisposition=(row:any)=>{
 
 test('additive passkey ledger pins every Background, criterion and example without granting frozen parity',()=>{
  expect(ledger.schemaVersion).toBe(1);
- expect(ledger.source.path).toBe('references/fixtures-vibes/features/classic/settings/single-user-passkey-settings.feature');
+ expect(ledger.source.path).toBe('tests/web-fixtures/features/classic/settings/single-user-passkey-settings.feature');
  expect(createHash('sha256').update(text).digest('hex')).toBe('416239a729210d8e670923d1e28de6a96efe4956b2fc6f253e564714456041fc');
  expect(ledger.source.sha256).toBe('416239a729210d8e670923d1e28de6a96efe4956b2fc6f253e564714456041fc');
  expect(messages.filter(m=>m.parseError)).toEqual([]);expect(messages.filter(m=>m.pickle)).toHaveLength(54);

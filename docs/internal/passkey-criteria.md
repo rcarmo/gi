@@ -1,7 +1,7 @@
 # Passkey criterion ledger
 
 The [JSON ledger](passkey-criteria.json) links all 26 scenarios of the
-[shared feature](../../references/fixtures-vibes/features/classic/settings/single-user-passkey-settings.feature)
+[shared feature](../../tests/web-fixtures/features/classic/settings/single-user-passkey-settings.feature)
 to individual assertions or named gaps. It records 169 scenario steps, four
 Background steps and 38 example rows. Gherkin expansion produces 54 cases.
 

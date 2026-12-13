@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineCommit": "e7d9b0450db9dc2c103dc06797dd5387ab9f81d7",
   "source": {
-    "path": "references/fixtures-vibes/features/classic/settings/single-user-passkey-settings.feature",
+    "path": "tests/web-fixtures/features/classic/settings/single-user-passkey-settings.feature",
     "sha256": "416239a729210d8e670923d1e28de6a96efe4956b2fc6f253e564714456041fc"
   },
   "limits": [

@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	giui "github.com/rcarmo/gi/references/fixtures-vibes/ui/classic"
+	giui "github.com/rcarmo/gi/ui/classic"
 	"net/http"
 	"regexp"
 	"strings"

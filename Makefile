@@ -77,7 +77,7 @@ endif
 GO ?= go
 BUN ?= bun
 # Web front-end: owned in rcarmo/fixtures-vibes (ui/classic), consumed only through this submodule.
-GI_UI := references/fixtures-vibes/ui/classic
+GI_UI := ui/classic
 PLAYWRIGHT ?= scripts/run-playwright.sh
 
 # ── Runtime defaults ────────────────────────────────────────────────────

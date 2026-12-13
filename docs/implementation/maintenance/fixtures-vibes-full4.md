@@ -14,7 +14,7 @@ The original gate rejected core capability-absence skips, stale entries for extr
 The report was regenerated with:
 
 ```sh
-env -u PI_CODING_AGENT_DIR -u GI_CODING_AGENT_DIR make -C references/fixtures-vibes report PROFILE=/workspace/projects/gi-main/tests/fixtures-vibes/profile.json SHELL="/usr/bin/env nice -n 10 taskset -c 0-1 bash"
+env -u PI_CODING_AGENT_DIR -u GI_CODING_AGENT_DIR make -C tests/web-fixtures report PROFILE=/workspace/projects/gi-main/tests/web-fixtures/profile.json SHELL="/usr/bin/env nice -n 10 taskset -c 0-1 bash"
 ```
 
 ## Issue-backed failures
@@ -30,8 +30,8 @@ Windows shell-env002/007 are skipped because Windows builds have no host accepta
 
 ## Local raw artifacts
 
-* `references/fixtures-vibes/test-results/compliance.json`
-* `references/fixtures-vibes/test-results/compliance-report-gi.json` and `.md`
-* `references/fixtures-vibes/test-results/evidence-gi.json`
+* `tests/web-fixtures/test-results/compliance.json`
+* `tests/web-fixtures/test-results/compliance-report-gi.json` and `.md`
+* `tests/web-fixtures/test-results/evidence-gi.json`
 * `/workspace/tmp/fv-full4-original-report.json` and `.md`
 * `/workspace/tmp/fv-full4.log` and `fv-full4-reconciled.log`

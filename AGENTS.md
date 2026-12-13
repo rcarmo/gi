@@ -45,8 +45,9 @@ internal/
   web/               HTTP server, REST API, SSE, Settings, metrics, workspace
 tests/functional/    Playwright functional test suite
 tests/web-regression/  Gi-only browser regressions
-tests/fixtures-vibes/  fixtures-vibes profile, skips and seed script
-references/fixtures-vibes/  shared browser compliance suite and the web front-end (ui/classic; git submodule)
+tests/web-fixtures/  frozen Classic compliance corpus, Gi profile, skips and seed script
+tests/web-v4-visual/  Gi-owned workbench fixture and Playwright screenshot baselines
+ui/classic/          Gi-owned Classic web UI and Go embed package
 scripts/             build/check scripts
 docs/
   adr/               architecture decision records
@@ -73,8 +74,8 @@ Makefile             canonical build/test/run interface
 ### Piclaw UX parity
 - Parts that are ported must be **100% identical** to Piclaw — same DOM, same classes, same behavior, same visual output
 - No approximations — if it's in gi it matches Piclaw exactly; if it's not ready it simply isn't in gi yet
-- **The web front-end is not edited here.** Its sources, build, embedded assets and front-end unit tests live in rcarmo/fixtures-vibes `ui/classic` (owned by the fixtures-vibes front-end owner) and reach Gi only through `references/fixtures-vibes`; Go embeds it via `github.com/rcarmo/gi/references/fixtures-vibes/ui/classic` (`giui.Static`, `giui.ThemeCatalogue`). Change it upstream, then bump the submodule.
-- Future Piclaw updates should drop in with zero diff on gi's side
+- **Gi owns the Classic frontend in `ui/classic/`.** Maintain Gi adapters in `src/` and keep upstream Piclaw provenance and checksums under `piclaw/`. Go embeds `giui.Static` and `giui.ThemeCatalogue` from this package.
+- Check frontend updates with the Gi workbench fixture as well as adapter and compatibility tests.
 
 ### Go-native runtime
 - Core runtime is **pure Go** — no CGO, no Node/Bun at runtime
@@ -133,12 +134,12 @@ Run browser targets with `PI_CODING_AGENT_DIR` and `GI_CODING_AGENT_DIR` unset (
 
 #### Shared browser compliance (fixtures-vibes)
 
-`make fixtures-vibes` runs the shared suite pinned at `references/fixtures-vibes` across six Chromium/WebKit projects and applies its report gate (about 75 minutes). Run focused scenarios first; run the full suite at most once every four hours. Do not rebuild bundles or `bin/gi-fixtures-vibes` while it runs.
+`make fixtures-vibes` runs the shared suite pinned at `tests/web-fixtures` across six Chromium/WebKit projects and applies its report gate (about 75 minutes). Run focused scenarios first; run the full suite at most once every four hours. Do not rebuild bundles or `bin/gi-fixtures-vibes` while it runs.
 
 - Make Gi match Piclaw rather than loosening a scenario. Report suspected suite bugs to the fixtures-vibes coordinator with evidence.
-- Every scenario Gi does not pass is listed in `tests/fixtures-vibes/skips.json` with a reason: `capability-absent` (with the capability), `known-defect` or `not-implemented` (with a Gi issue). `intentional-divergence` needs the owner's approval.
+- Every scenario Gi does not pass is listed in `tests/web-fixtures/skips.json` with a reason: `capability-absent` (with the capability), `known-defect` or `not-implemented` (with a Gi issue). `intentional-divergence` needs the owner's approval.
 - Remove a skip in the same change that makes its scenario pass; the gate fails on listed scenarios that pass.
-- Claim a capability in `tests/fixtures-vibes/profile.json` only when Gi implements it.
+- Claim a capability in `tests/web-fixtures/profile.json` only when Gi implements it.
 
 ### 4. Ship
 

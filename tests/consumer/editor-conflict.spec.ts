@@ -1,6 +1,6 @@
-import { test, expect } from '../fixtures-vibes/profiled-fixtures';
-import { shell } from '../../references/fixtures-vibes/suite/keychain';
-import { clickVisible, closeControl, editorFile, editorText, openInEditor, openWorkspace, pane, removeFiles, treeRow, typeInEditor, uncoverEditor } from '../../references/fixtures-vibes/suite/workspace';
+import { test, expect } from '../web-fixtures/profiled-fixtures';
+import { shell } from '../../tests/web-fixtures/suite/keychain';
+import { clickVisible, closeControl, editorFile, editorText, openInEditor, openWorkspace, pane, removeFiles, treeRow, typeInEditor, uncoverEditor } from '../../tests/web-fixtures/suite/workspace';
 
 // Catalogue ID supplies only the existing editor gate. This is a Gi contract,
 // not an adapted passing result for the shared workspace018 scenario.

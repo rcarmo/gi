@@ -1,4 +1,4 @@
-import { defineConfig } from './references/fixtures-vibes/node_modules/@playwright/test/index.mjs';
+import { defineConfig } from './node_modules/@playwright/test/index.mjs';
 import base from './playwright.fixtures.config';
 import { resolve } from 'node:path';
 

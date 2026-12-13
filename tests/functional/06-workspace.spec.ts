@@ -11,10 +11,11 @@ test('Native workspace editor preserves the conversation draft while switching r
  const token=Date.now(),paths=[`functional-transition-${token}.md`,`functional-second-${token}.md`];
  for(const path of paths){const r=await request.post('/api/tools/execute',{data:{tool:'write',input:{path,content:'# Functional preview'}}});expect((await r.json()).error).toBeFalsy();}
  await page.setViewportSize({width:390,height:844});await page.goto(BASE_URL);await waitForAppShell(page);const input=page.locator('.compose-box textarea');await input.fill('Functional retained conversation');
- await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Show workspace',exact:true}).click();
- for(const path of paths){await page.locator(`.workspace-row[data-path="${path}"] .workspace-label-text`).click();await page.locator('.workspace-edit').click();await expect(page.getByRole('tab').filter({hasText:path})).toBeVisible();}
- await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Hide workspace',exact:true}).click();
- const tabs=page.getByRole('tablist');await expect(tabs.getByRole('tab')).toHaveCount(2);
+ await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:/^Explorer\b/}).click();
+ for(const path of paths){await page.getByRole('treeitem', { name: path, exact: true }).click();await expect(page.getByRole('tab').filter({hasText:path})).toBeVisible();}
+ await page.locator('.workbench-drawer-backdrop').click({ position: { x: 375, y: 120 } });
+ await expect(page.getByRole('tabpanel', { name: 'Explorer' })).not.toBeVisible();
+ const tabs=page.locator('.tab-strip');await expect(tabs.getByRole('tab')).toHaveCount(2);
  await tabs.getByRole('tab').filter({hasText:paths[0]}).locator('.tab-label').click();await expect(page.locator('.cm-editor')).toContainText('Functional preview');await expect(input).toHaveValue('Functional retained conversation');
  for(const path of paths){const close=tabs.getByRole('button',{name:`Close ${path}`,exact:true});await close.focus();await close.press('Enter');}
  await expect(tabs).toHaveCount(0);await expect(input).toBeFocused();await expect(input).toHaveValue('Functional retained conversation');
@@ -53,11 +54,13 @@ test.describe('Workspace', () => {
     expect(res.status()).toBe(500); // os.ReadFile error
   });
 
-  test('workspace toggle button exists in UI', async ({ page }) => {
+  test('Explorer opens from the workbench activity rail', async ({ page }) => {
     await page.goto(BASE_URL);
     await waitForAppShell(page);
-    const toggle = page.locator('.workspace-toggle-tab');
-    await expect(toggle).toBeVisible({ timeout: 5000 });
+    const explorer = page.getByRole('tab', { name: 'Explorer', exact: true });
+    await explorer.click();
+    await expect(explorer).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: 'Explorer' })).toBeVisible();
   });
 });
 
@@ -67,8 +70,8 @@ test('workspace preview exposes bounded metadata and safe raw downloads',async({
  const response=await request.get(`${BASE_URL}/api/workspace/file?path=${path}&max_bytes=8`);expect(response.ok()).toBe(true);
  const preview=await response.json();expect(preview).toMatchObject({path,kind:'text',content_type:'text/markdown',text:'# Native',truncated:true});expect(preview.mtime).toBeTruthy();expect(preview.size).toBeGreaterThan(8);
  const raw=await request.get(`${BASE_URL}/api/workspace/raw?path=${path}`);expect(await raw.text()).toBe('# Native preview\n\n**verified**');expect(raw.headers()['content-disposition']).toContain('attachment;');expect(raw.headers()['content-security-policy']).toContain('sandbox');
- await page.goto(BASE_URL);await waitForAppShell(page);await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Show workspace',exact:true}).click();
- await page.locator(`.workspace-row[data-path="${path}"] .workspace-label-text`).click();await expect(page.locator('.workspace-preview-body h1')).toHaveText('Native preview');
+ await page.goto(BASE_URL);await waitForAppShell(page);await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:/^Explorer\b/}).click();
+ await page.getByRole('treeitem', { name: path, exact: true }).click();await expect(page.locator('.cm-editor')).toContainText('Native preview');
 });
 
 test('workspace subtree queries honour depth and hidden files through the visible menu',async({page,request})=>{
@@ -80,17 +83,19 @@ test('workspace subtree queries honour depth and hidden files through the visibl
  expect((await query(false)).children.map((n:any)=>n.name)).toEqual(['nested']);
  expect((await query(true)).children.map((n:any)=>n.name)).toEqual(['nested','.hidden.txt']);
  const deep=await (await request.get(`${BASE_URL}/api/workspace/tree?path=${folder}/nested/deep&depth=1&show_hidden=false`)).json();expect(deep.children[0].name).toBe('leaf.txt');
- await page.goto(BASE_URL);await waitForAppShell(page);await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Show workspace',exact:true}).click();
- await page.locator(`.workspace-row[data-path="${folder}"] .workspace-caret`).click();
- await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Show hidden files',exact:true}).click();
- await expect(page.locator(`.workspace-row[data-path="${folder}/.hidden.txt"]`)).toBeVisible();
+ await page.goto(BASE_URL);await waitForAppShell(page);await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:/^Explorer\b/}).click();
+ const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === '/api/workspace/tree' && new URL(r.url()).searchParams.get('show_hidden') === 'true');
+ await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:'Show hidden files',exact:true}).click();
+ await refreshed;
+ await page.getByRole('treeitem', { name: folder, exact: true }).press('ArrowRight');
+ await expect(page.getByRole('treeitem', { name: '.hidden.txt', exact: true })).toBeVisible();
 });
 
 test('explicit native workspace reindex supplies scoped lexical results without chat submission',async({page,request})=>{
  for(const [path,content] of [['notes/functional-index.md','functionalorchid source'],['.pi/skills/functional/SKILL.md','functionalviolet skill']]){
   const r=await request.post(`${BASE_URL}/api/tools/execute`,{data:{tool:'write',input:{path,content}}});expect((await r.json()).error).toBeFalsy();
  }
- await page.goto(BASE_URL);await waitForAppShell(page);await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Show workspace',exact:true}).click();
+ await page.goto(BASE_URL);await waitForAppShell(page);await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:/^Explorer\b/}).click();
  const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/workspace/index');
  await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Reindex workspace',exact:true}).click();
  const indexed=await response;expect(indexed.status()).toBe(200);const ready=await indexed.json();expect(ready.state).toBe('ready');expect(ready.indexed_file_count).toBeGreaterThanOrEqual(2);
@@ -142,12 +147,14 @@ test('Native pinned workspace tab survives Close All and preserves draft', async
  const token=`pin-${Date.now()}`,paths=[`${token}-a.md`,`${token}-b.csv`];
  for(const path of paths){const r=await request.post(`${BASE_URL}/api/tools/execute`,{data:{tool:'write',input:{path,content:'# Pinned native file'}}});expect((await r.json()).error).toBeFalsy();}
  await page.goto(BASE_URL);const input=page.getByRole('textbox',{name:'Message (Enter to send, Shift+Enter for newline)...',exact:true});await input.fill('pin keeps draft');
- const tabs=page.getByRole('tablist'),menu=page.locator('.tab-context-menu');
+ const tabs=page.locator('.tab-strip'),menu=page.locator('.tab-context-menu');
  for(const path of paths){
-  await page.getByTestId('hamburger').click();const show=page.getByRole('menuitem',{name:'Show workspace',exact:true});if(await show.count())await show.click();else await page.keyboard.press('Escape');
-  await page.locator('.workspace-tree').getByText(path,{exact:true}).click();await page.locator('.workspace-edit').click();
+  if (!await page.getByRole('tabpanel', { name: 'Explorer' }).isVisible()) {
+   await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:/^Explorer\b/}).click();
+  }
+  await page.getByRole('treeitem', { name: path, exact: true }).click();
  }
- if(!await page.locator('.app-shell.workspace-collapsed').count()){await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Hide workspace',exact:true}).click();}
+ if(!await page.locator('.app-shell.workspace-collapsed').count()){await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:/^Explorer\b/}).click();}
  const a=page.locator('.tab-item').filter({has:page.locator('.tab-label',{hasText:paths[0]})});await a.click({button:'right'});await menu.getByRole('button',{name:'Pin',exact:true}).click();await expect(a).toHaveClass(/pinned/);
  await a.click({button:'right'});await menu.getByRole('button',{name:'Close All',exact:true}).click();await expect(page.locator('.tab-item')).toHaveCount(1);await expect(a).toHaveClass(/active/);
  await a.getByRole('button',{name:`Close ${paths[0]}`,exact:true}).click();await expect(tabs).toHaveCount(0);await expect(input).toHaveValue('pin keeps draft');await expect(input).toBeFocused();

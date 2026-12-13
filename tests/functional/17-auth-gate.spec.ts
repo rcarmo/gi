@@ -44,9 +44,9 @@ test('Unconfigured passkey backend is unavailable without changing owner enrollm
 test('Authentication settings explains unavailable enrollment without disturbing the composer',async({page})=>{
  await page.goto('/');const input=page.locator('.compose-box textarea');await expect(input).toBeVisible();await input.fill('Authentication pane keeps draft');
  const writes:string[]=[];page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname.startsWith('/api/auth/'))writes.push(r.url())});
- await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Authentication',exact:true}).click();
+ await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings…',exact:true}).click();await page.getByRole('button',{name:'Authentication',exact:true}).click();
  await expect(page.getByText('Authentication must be configured first.',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Add passkey',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(input).toHaveValue('Authentication pane keeps draft');expect(writes).toEqual([]);
+ await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toHaveValue('Authentication pane keeps draft');expect(writes).toEqual([]);
 });
 
 test('Authentication verification restores its replaced control without stealing focus outside the pane',async({page},info)=>{
@@ -60,7 +60,7 @@ test('Authentication verification restores its replaced control without stealing
   let held=false;const gate=new Promise<void>(r=>release=r);
   await page.route('**/api/auth/session/reauth/totp',async route=>{held=true;await gate;await route.continue();});
   await code.fill(totp(env.secret));await verify.click();await expect.poll(()=>held).toBe(true);
-  const close=page.getByRole('button',{name:'Close settings',exact:true});await close.focus();release();await page.unrouteAll({behavior:'wait'});
+  const close=page.getByRole('button',{name:'Close Settings',exact:true});await close.focus();release();await page.unrouteAll({behavior:'wait'});
   await expect(page.getByText('Authentication verified.',{exact:true})).toBeVisible();await expect(close).toBeFocused();await close.click();await expect(composer).toHaveValue('Authentication focus draft');
  }finally{release();await env.close();}
 });
@@ -91,7 +91,7 @@ test('Settings explains last-key refusal and the accepted fallback after native 
   await page.getByRole('button',{name:'Cancel removal',exact:true}).click();await page.getByRole('button',{name:'Refresh passkeys',exact:true}).click();await expect(page.getByRole('button',{name:'Remove Laptop',exact:true})).toBeEnabled();await policy('either');await remove();
   await expect(page.getByRole('status').filter({hasText:'TOTP remains available for sign-in.'})).toBeVisible();await expect(page.locator('.gi-passkey-row')).toHaveCount(0);
   await page.getByRole('button',{name:'Refresh passkeys',exact:true}).click();await expect(page.getByRole('button',{name:'Refresh passkeys',exact:true})).toBeEnabled();await expect(page.getByText('TOTP remains available for sign-in.',{exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(composer).toHaveValue('Removal reason retains draft');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(composer).toHaveValue('Removal reason retains draft');
  }finally{await cdp.detach();await env.close();}
 });
 
@@ -109,7 +109,7 @@ test('First owner Settings setup retains drafts and clears the setup key after v
  test.skip(!process.env.GI_UX_SERVER_BIN,'Requires the isolated auth fixture binary built by make test-ux-auth');const env=await authEnvironment(page,info,{enrolled:false});
  try{
   await page.goto(env.origin);const composer=page.locator('.compose-box textarea');await expect(composer).toBeVisible();await composer.fill('Settings bootstrap functional draft');await page.keyboard.press('Control+,');await page.getByRole('button',{name:'Authentication',exact:true}).click();await page.getByRole('button',{name:'Set up owner',exact:true}).click();const key=page.getByLabel('Authenticator setup key',{exact:true});await expect(key).toBeVisible();const secret=await key.innerText();
-  await page.getByRole('textbox',{name:'Setup verification code',exact:true}).fill(totp(secret));await page.getByRole('button',{name:'Verify and enable authentication',exact:true}).click();await expect(page.getByText('Owner authentication enabled.',{exact:true})).toBeVisible();await expect(key).toHaveCount(0);await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(composer).toHaveValue('Settings bootstrap functional draft');await page.reload();await expect(composer).toHaveValue('Settings bootstrap functional draft');
+  await page.getByRole('textbox',{name:'Setup verification code',exact:true}).fill(totp(secret));await page.getByRole('button',{name:'Verify and enable authentication',exact:true}).click();await expect(page.getByText('Owner authentication enabled.',{exact:true})).toBeVisible();await expect(key).toHaveCount(0);await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(composer).toHaveValue('Settings bootstrap functional draft');await page.reload();await expect(composer).toHaveValue('Settings bootstrap functional draft');
  }finally{await env.close();}
 });
 

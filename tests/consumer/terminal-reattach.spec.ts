@@ -1,4 +1,4 @@
-import { test, expect } from '../fixtures-vibes/profiled-fixtures';
+import { test, expect } from '../web-fixtures/profiled-fixtures';
 
 // Independent Gi continuity acceptance beyond the shared tab-visibility gate.
 test('@ux-terminal-006 Gi consumer: terminal popout restores the existing PTY and unsent shell input', async ({ page, context, runtime, sel }) => {

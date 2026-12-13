@@ -1,0 +1,137 @@
+/* Opt-in Settings authoring contract. The host owns .settings-addon-pane;
+ * these classes never alter core fields or arbitrary third-party widgets.
+ * Per-skin defaults intentionally differ. No universal height/font migration.
+ */
+.settings-panel__content.settings-addon-pane {
+    --settings-addon-control-font: inherit;
+    --settings-addon-control-size: 13px;
+    --settings-addon-control-padding: 5px 10px;
+    --settings-addon-control-radius: 3px;
+    --settings-addon-control-width: 200px;
+    --settings-addon-control-background: var(--bg-elevated);
+    --settings-addon-control-border: var(--border);
+    --settings-addon-control-accent: var(--accent);
+    --settings-addon-label-size: 13px;
+    --settings-addon-help-size: 11px;
+}
+
+.settings-addon-pane .settings-addon-section { margin-bottom: 20px; min-width: 0; }
+.settings-addon-pane .settings-addon-field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    margin-bottom: 12px;
+}
+.settings-addon-pane .settings-addon-label {
+    font-size: var(--settings-addon-label-size);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+.settings-addon-pane .settings-addon-control-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+}
+.settings-addon-pane .settings-addon-control-group > .settings-addon-control { flex: 1 1 160px; }
+.settings-addon-pane .settings-addon-control {
+    box-sizing: border-box;
+    width: var(--settings-addon-control-width);
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--settings-addon-control-padding);
+    border: 1px solid var(--settings-addon-control-border);
+    border-radius: var(--settings-addon-control-radius);
+    background: var(--settings-addon-control-background);
+    color: var(--text-primary);
+    font-family: var(--settings-addon-control-font);
+    font-size: var(--settings-addon-control-size);
+}
+.settings-addon-pane textarea.settings-addon-control { resize: vertical; }
+.settings-addon-pane .settings-addon-control::placeholder { color: var(--text-secondary); opacity: 0.7; }
+.settings-addon-pane .settings-addon-control:focus-visible {
+    outline: 2px solid var(--settings-addon-control-accent);
+    outline-offset: 2px;
+}
+.settings-addon-pane .settings-addon-control:disabled { opacity: 0.5; cursor: not-allowed; }
+.settings-addon-pane .settings-addon-control[readonly] { cursor: text; }
+.settings-addon-pane .settings-addon-control[aria-invalid="true"] { border-color: var(--danger-color, var(--error, #e55)); }
+.settings-addon-pane .settings-addon-help {
+    font-size: var(--settings-addon-help-size);
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+.settings-addon-pane .settings-addon-actions {
+    position: static;
+    white-space: normal;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin: 0 0 12px;
+}
+.settings-addon-pane .settings-addon-error { color: var(--danger-color, var(--error, #e55)); }
+.settings-addon-pane .settings-addon-status { color: var(--text-secondary); }
+.settings-addon-pane :is(.settings-addon-help, .settings-addon-error, .settings-addon-status) { overflow-wrap: anywhere; }
+/* Section heading, checkbox row, status badge and callout: all colours come
+ * from theme tokens; tones are semantic (success, danger, warning, info). */
+.settings-addon-pane .settings-addon-heading {
+    margin: 24px 0 10px;
+    font-size: 1.1em;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.settings-addon-pane .settings-addon-heading:first-of-type { margin-top: 0; }
+/* Block-level help paragraphs separate themselves from the next row. */
+.settings-addon-pane p.settings-addon-help { margin: 0 0 12px; }
+.settings-addon-pane .settings-addon-check {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 12px;
+    font-size: var(--settings-addon-label-size);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+.settings-addon-pane .settings-addon-check > input { margin: 0; accent-color: var(--accent-color); }
+.settings-addon-pane .settings-addon-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--tone, var(--text-secondary)) 40%, transparent);
+    background: color-mix(in srgb, var(--tone, var(--text-secondary)) 12%, transparent);
+    color: var(--tone, var(--text-secondary));
+    font-size: var(--settings-addon-help-size);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.settings-addon-pane .settings-addon-callout {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--tone, var(--border-color)) 45%, transparent);
+    border-left-width: 3px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--tone, var(--bg-secondary)) 8%, var(--bg-primary));
+    color: var(--text-primary);
+    font-size: var(--settings-addon-label-size);
+}
+.settings-addon-pane .settings-addon-control.settings-addon-mono,
+.settings-addon-pane .settings-addon-mono { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.settings-addon-pane [data-tone="success"] { --tone: var(--success-color, #2da44e); }
+.settings-addon-pane [data-tone="danger"] { --tone: var(--danger-color, #dc2626); }
+.settings-addon-pane [data-tone="warning"] { --tone: var(--warning-color, #d97706); }
+.settings-addon-pane [data-tone="info"] { --tone: var(--accent-color); }
+@media (max-width: 640px) {
+    .settings-addon-pane .settings-addon-control { width: 100%; }
+    .settings-addon-pane .settings-addon-field { align-items: stretch; }
+}

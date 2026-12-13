@@ -52,8 +52,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -76,7 +74,7 @@ jobs:
       - name: Install web dependencies
         run: |
           bun install --frozen-lockfile
-          cd references/fixtures-vibes && bun install --frozen-lockfile
+          cd ui/classic && bun install --frozen-lockfile
 
       - name: Build web assets
         run: bun run build:web

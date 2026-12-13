@@ -622,7 +622,7 @@ func analyzeRunCaptures(root string) error {
 			}
 		}
 		if name == "browser.cpuprofile" || (strings.HasSuffix(name, ".cpuprofile") && strings.Contains(path, "profiles/node")) {
-			cmd := exec.Command("node", "references/fixtures-vibes/tools/profile-summary.mjs", filepath.Dir(path), "5")
+			cmd := exec.Command("node", "tests/web-fixtures/tools/profile-summary.mjs", filepath.Dir(path), "5")
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			if err := cmd.Run(); err != nil {
 				return err

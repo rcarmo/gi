@@ -41,6 +41,6 @@ actual=$(BUN_RUNTIME_TRANSPILER_CACHE_PATH="$scratch/stale-cache" bash -c 'eval 
 [[ "$actual" == 0 ]]
 # Fixture guard rejects outside-root and symlink paths before touching them.
 for bad in "$scratch/escape" "$scratch/link" "$scratch/../fixtures-gi-escape"; do
-  if FIXTURES_ROOT="$bad" FIXTURES_RUN_ROOT="$scratch" FIXTURE_MODEL_URL=http://127.0.0.1:1 FIXTURE_MODEL_ID=fixture-1 sh "$ROOT/tests/fixtures-vibes/prepare.sh" >/dev/null 2>&1; then echo 'unsafe fixture accepted' >&2; exit 1; fi
+  if FIXTURES_ROOT="$bad" FIXTURES_RUN_ROOT="$scratch" FIXTURE_MODEL_URL=http://127.0.0.1:1 FIXTURE_MODEL_ID=fixture-1 sh "$ROOT/tests/web-fixtures/prepare.sh" >/dev/null 2>&1; then echo 'unsafe fixture accepted' >&2; exit 1; fi
 done
 echo 'Project workspace/override/CI/generic/non-nesting and isolation checks passed'
