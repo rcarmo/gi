@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/base64"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -101,10 +102,17 @@ func firstProgramStatusLine(s string) string {
 func stringFromPayload(p map[string]any, key string) string { s, _ := p[key].(string); return s }
 
 func (c *chatTUI) reportProgramStatus() {
+	active := c.running || c.compaction.active || c.branchSummaryCancel != nil
+	if c.cfg.ShowTerminalProgress && active != c.programProgress {
+		_, _ = io.WriteString(os.Stdout, terminalProgressSequence(active))
+		c.programProgress = active
+	} else if !active && c.programProgress {
+		_, _ = io.WriteString(os.Stdout, terminalProgressSequence(false))
+		c.programProgress = false
+	}
 	if c.programStatus == nil {
 		return
 	}
-	active := c.running || c.compaction.active || c.branchSummaryCancel != nil
 	if active && !c.programWasActive {
 		c.programResting = programStatus{State: "done"}
 	}
@@ -145,4 +153,18 @@ func (c *chatTUI) reportProgramStatus() {
 	}
 	s.App = "gi"
 	c.programStatus.set(s)
+}
+
+func terminalProgressSequence(active bool) string {
+	if active {
+		return "]9;4;3"
+	}
+	return "]9;4;0"
+}
+
+func (c *chatTUI) clearTerminalProgress() {
+	if c.programProgress {
+		_, _ = io.WriteString(os.Stdout, terminalProgressSequence(false))
+		c.programProgress = false
+	}
 }

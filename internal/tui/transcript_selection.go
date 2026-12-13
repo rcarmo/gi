@@ -283,7 +283,7 @@ func (c *chatTUI) handleTranscriptSelection(me gotui.MouseEvent) bool {
 			if key != "" && !linked {
 				c.toggleTranscriptBlock(key)
 			}
-		} else {
+		} else if c.cfg.FullscreenCopyOnSelect {
 			if c.selectionClicks.valid {
 				c.selectionClickSnapshot = *s
 			}
@@ -419,12 +419,32 @@ func (c *chatTUI) renderTranscriptSelectionRows(root *gotui.Element) {
 
 func (c *chatTUI) handleTranscriptEscape() bool {
 	c.selectionClicks = transcriptClickSequence{}
+	if c.input != nil && c.input.Text() == "" && !c.lastEscape.IsZero() && time.Since(c.lastEscape) <= 500*time.Millisecond {
+		c.lastEscape = time.Time{}
+		switch c.cfg.DoubleEscapeAction {
+		case "fork":
+			c.handleCommand("/fork")
+			return true
+		case "none":
+			return true
+		default:
+			c.openTreeSelector("")
+			return true
+		}
+	}
+	if c.input != nil && c.input.Text() == "" {
+		c.lastEscape = time.Now()
+	}
 	c.selectionClickSnapshot = transcriptSelection{}
 	if c.textSelection.active {
 		c.clearTranscriptSelection()
 		return true
 	}
 	if c.handleCompactionEscape() {
+		return true
+	}
+	if c.shellCancel != nil {
+		c.shellCancel()
 		return true
 	}
 	if c.branchSummaryCancel != nil { // Pi: Escape aborts the branch summary

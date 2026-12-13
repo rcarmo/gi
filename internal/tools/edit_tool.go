@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 	"golang.org/x/text/unicode/norm"
 
@@ -427,7 +428,7 @@ var editLocks sync.Map // path → *sync.Mutex (Pi's withFileMutationQueue)
 
 // ExecuteEditTool is Pi's edit tool.
 func ExecuteEditTool(ctx context.Context, cfg config.RuntimeConfig, rt ToolRuntime, call goai.ToolCall) (string, error) {
-	path, edits, _ := EditArguments(call.Arguments)
+	path, edits, _ := EditArguments(toolargs.Object(call.Arguments))
 	if len(edits) == 0 {
 		return "", errors.New("Edit tool input is invalid. edits must contain at least one replacement.")
 	}

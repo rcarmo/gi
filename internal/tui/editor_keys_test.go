@@ -161,3 +161,35 @@ func TestEditorVerticalNavigationWrappedUnicode(t *testing.T) {
 		t.Fatalf("navigation mutated text or lost final line: cursor=%d", m.cursorPos)
 	}
 }
+
+func TestEditorPaddingMatchesPi(t *testing.T) {
+	raw, err := os.ReadFile("testdata/pi-editor-padding.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var goldens []struct {
+		Width, Pad int
+		Text       string
+		Rows       []string
+		Cursor     [2]int
+	}
+	if err := json.Unmarshal(raw, &goldens); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range goldens {
+		m := newMultilineInput(g.Width, "", func(string) {}, nil)
+		m.paddingX = g.Pad
+		m.SetText(g.Text)
+		m.Focus()
+		el := m.Render(nil)
+		height := el.HeightForWidth(g.Width)
+		buf := gotui.NewBuffer(g.Width, height)
+		el.RenderTo(buf, g.Width, height)
+		if got := buf.StringTrimmed(); strings.TrimRight(got, "\n") != strings.Join(g.Rows, "\n") {
+			t.Errorf("width %d pad %d text %q: rows %q; Pi %q", g.Width, g.Pad, g.Text, got, g.Rows)
+		}
+		if !buf.Cell(g.Cursor[0], g.Cursor[1]).Style.HasAttr(gotui.AttrReverse) {
+			t.Errorf("width %d pad %d text %q: no cursor at Pi position %v", g.Width, g.Pad, g.Text, g.Cursor)
+		}
+	}
+}

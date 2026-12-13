@@ -15,6 +15,8 @@ import (
 type piKeys struct {
 	windows, wsl bool // Windows itself; Linux under WSL
 	darwin       bool // macOS: Alt is shown as Option
+	custom       *piKeyBindings
+	customPath   string
 }
 
 // defaultPiKeys is decided once, as Pi decides when its modules load.
@@ -103,6 +105,14 @@ func (k piKeys) hotkeysMarkdown() string {
 	_, dequeue := k.dequeue()
 	_, cycleBack := k.cycleModelBackward()
 	_, paste := k.pasteImage()
+	undo = k.displayAction("tui.editor.undo", undo)
+	followUp = k.displayAction("app.message.followUp", followUp)
+	dequeue = k.displayAction("app.message.dequeue", dequeue)
+	cycleBack = k.displayAction("app.model.cycleBackward", cycleBack)
+	paste = k.displayAction("app.clipboard.pasteImage", paste)
+	if k.windowsKeys() {
+		paste += "/Ctrl+V"
+	}
 	suspend := "Ctrl+Z"
 	newLine := "New line"
 	if k.windows {
@@ -133,5 +143,6 @@ func (k piKeys) giHotkeysMarkdown() string {
 	if k.windowsKeys() {
 		search = "Ctrl+F"
 	}
+	search = k.displayAction("tui.altScreen.search", search)
 	return k.optionKeys(strings.ReplaceAll(giHotkeysTemplate, "{search}", search))
 }

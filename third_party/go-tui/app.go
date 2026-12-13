@@ -56,11 +56,22 @@ type App struct {
 	eventQueueSize   int           // Capacity of event queue (default 256, used during construction)
 	mouseEnabled     bool          // Whether mouse events are enabled
 	mouseExplicit    bool          // Whether mouse setting was explicitly configured
+	mouseMotion      bool          // Whether no-button pointer motion is reported (WithMouseMotion, or on once hover renders)
 	manualCursor     bool          // Disable framework-driven cursor placement (WithManualCursor)
 	legacyKeyboard   bool          // Force legacy keyboard mode (skip Kitty protocol negotiation)
 	onSuspend        func()        // Called before suspending (Ctrl+Z / SIGTSTP)
 	onResume         func()        // Called after resuming (SIGCONT)
 	pendingRootApply func(*App)    // Root setter to run after initialization (used by WithRoot* options)
+
+	// Hover tracking (app_hover.go): entered elements deepest first, elements
+	// showing hover: classes, the last pointer position, and whether an event
+	// arrived since the last re-check.
+	hovered            []hoverEntry
+	hoverStyled        []*Element
+	pointerX, pointerY int
+	pointerInside      bool
+	hoverStale         bool
+	hoverUsed          bool // an attached element has hover callbacks or classes
 
 	// Inline mode (set via WithInlineHeight)
 	inlineHeight       int               // Number of rows for inline widget (0 = full screen mode)
@@ -74,6 +85,9 @@ type App struct {
 
 	// Overlay rendering
 	overlays []*overlayEntry
+	// A trapping overlay opened in a frame that never reached renderOverlays
+	// (SetRootComponent's render); the next frame moves focus into it.
+	overlayFocusInit bool
 
 	// Dynamic alternate screen mode (for overlays like settings panels)
 	inAlternateScreen   bool // Currently in alternate screen overlay
@@ -368,12 +382,20 @@ func (a *App) SetRootComponent(component Component) {
 	if u, ok := component.(AppUnbinder); ok {
 		a.rootUnbinder = u
 	}
+	// Reset before rendering, so the components this render mounts belong to
+	// the new session instead of being discarded and mounted again.
+	a.resetRootSession()
 	el := component.Render(a)
-	a.applyRoot(el)
+	a.applyRootTree(el)
 }
 
 func (a *App) applyRoot(root *Element) {
 	a.resetRootSession()
+	a.applyRootTree(root)
+}
+
+// applyRootTree installs root as the element tree of the current session.
+func (a *App) applyRootTree(root *Element) {
 	a.root = root
 	if root == nil {
 		return
@@ -406,15 +428,14 @@ func (a *App) resetRootSession() {
 	a.focus = newFocusManager()
 	a.dispatchTable = nil
 
-	// Drain cached mounts via UnbindApp before tossing the cache so their
-	// Events subscriptions deregister themselves from a.topics. This replaces
-	// the former blanket wipe of a.topics, which also nuked valid subscriptions
-	// owned by the root component and required Events.BindApp to fight back.
+	// Unmount cached components before tossing the cache: UnbindApp
+	// deregisters their Events subscriptions from a.topics, and their Init
+	// cleanups and watchers stop with them. Unbinding here replaces the former
+	// blanket wipe of a.topics, which also nuked valid subscriptions owned by
+	// the root component and required Events.BindApp to fight back.
 	if a.mounts != nil {
-		for _, comp := range a.mounts.cache {
-			if unbinder, ok := comp.(AppUnbinder); ok {
-				unbinder.UnbindApp()
-			}
+		for k := range a.mounts.cache {
+			a.mounts.evict(k)
 		}
 	}
 	a.mounts = newMountState()

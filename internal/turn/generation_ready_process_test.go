@@ -37,7 +37,7 @@ func TestGenerationReadyProcessHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = e.RegisterTool(tools.RegisteredTool{Name: "ready-effect", Parameters: json.RawMessage(`{"type":"object"}`), Executor: func(_ context.Context, _ tools.ToolRuntime, call goai.ToolCall) (string, error) {
-		if err := os.WriteFile(path+".effect", []byte(call.Arguments["value"].(string)), 0600); err != nil {
+		if err := os.WriteFile(path+".effect", []byte(call.Arguments.(map[string]any)["value"].(string)), 0600); err != nil {
 			return "", err
 		}
 		return "committed tool result", nil

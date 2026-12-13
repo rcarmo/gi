@@ -77,18 +77,25 @@ type toolBatchEventHeader struct {
 }
 
 func decodeToolCall(raw json.RawMessage) (goai.ToolCall, error) {
-	var call goai.ToolCall
+	// Decode legacy checkpoint arguments without converting integers to float64.
+	type wireCall goai.ToolCall
+	var wire wireCall
 	decoder := json.NewDecoder(strings.NewReader(string(raw)))
 	decoder.UseNumber()
-	err := decoder.Decode(&call)
-	return call, err
+	if err := decoder.Decode(&wire); err != nil {
+		return goai.ToolCall{}, err
+	}
+	return goai.ToolCall(wire), nil
 }
 
 // ContentBlock omits empty arguments in provider-message JSON. ToolCall does
 // not. Compare their empty objects semantically without changing prepared calls.
 func sameBatchToolCall(a, b goai.ToolCall) bool {
-	if len(a.Arguments) == 0 && len(b.Arguments) == 0 {
-		a.Arguments, b.Arguments = nil, nil
+	if args, ok := a.Arguments.(map[string]any); ok && len(args) == 0 {
+		a.Arguments = nil
+	}
+	if args, ok := b.Arguments.(map[string]any); ok && len(args) == 0 {
+		b.Arguments = nil
 	}
 	return reflect.DeepEqual(a, b)
 }

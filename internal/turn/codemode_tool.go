@@ -17,6 +17,7 @@ import (
 
 	"github.com/rcarmo/gi/internal/codemode"
 	gimcp "github.com/rcarmo/gi/internal/mcp"
+	"github.com/rcarmo/gi/internal/toolargs"
 	"github.com/rcarmo/gi/internal/tools"
 	goai "github.com/rcarmo/go-ai"
 )
@@ -355,7 +356,7 @@ func (e *Engine) applyCodemodeLoadout(ctx context.Context, convCtx *goai.Context
 // executeCodemode runs one script (Pi's executeCodemode).
 func (e *Engine) executeCodemode(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
 	started := time.Now()
-	input, _ := call.Arguments["code"].(string)
+	input, _ := toolargs.Object(call.Arguments)["code"].(string)
 	code, opts, err := codemode.ParseSource(input)
 	if err != nil {
 		return "", err
@@ -500,8 +501,8 @@ func (e *Engine) runNestedTool(ctx context.Context, rt tools.ToolRuntime, id str
 			return nil, fmt.Errorf("blocked by hook: %s", reason)
 		}
 		if resp.ToolCall != nil && resp.ToolCall.Name == call.Name {
-			if resp.ToolCall.ArgumentsError != "" {
-				return nil, fmt.Errorf("Invalid tool arguments: %s", resp.ToolCall.ArgumentsError)
+			if diagnostic := toolargs.Diagnostic(*resp.ToolCall); diagnostic != "" {
+				return nil, fmt.Errorf("Invalid tool arguments: %s", diagnostic)
 			}
 			call.Arguments = resp.ToolCall.Arguments
 			if call.Arguments == nil {

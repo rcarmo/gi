@@ -53,6 +53,16 @@ func (e *Engine) RunSidePrompt(ctx context.Context, sessionID, prompt, system st
 	if choice.Model == "bootstrap" || choice.Model == "test-model" || choice.Model == "" {
 		return nil, errors.New("side prompt requires an inference model")
 	}
+	if e.durable != nil {
+		return e.runDurableSidePrompt(ctx, sessionID, prompt, system, model, emit)
+	}
+	if e.legacy == nil {
+		return nil, errors.New("durable side prompt engine unavailable")
+	}
+	return e.legacy.sidePrompt(e, ctx, cancel, session, sessionID, prompt, system, model, choice, emit)
+}
+
+func (e *Engine) runFixtureSidePrompt(ctx context.Context, cancel context.CancelFunc, session *store.Session, sessionID, prompt, system, model string, choice inference.SessionModelChoice, emit func(string, string)) (*SidePromptResult, error) {
 	snapshot, err := e.store.ContextSnapshot(ctx, sessionID)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,422 @@
+package turn
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/rcarmo/gi/internal/config"
+	"github.com/rcarmo/gi/internal/inference"
+	"github.com/rcarmo/gi/internal/shellenv"
+	"github.com/rcarmo/gi/internal/store"
+	"github.com/rcarmo/gi/internal/tools"
+	"github.com/rcarmo/gi/internal/turnruntime"
+	goai "github.com/rcarmo/go-ai"
+	"github.com/rcarmo/go-ai/durable"
+	durabletools "github.com/rcarmo/go-ai/durable/tools"
+)
+
+// StatePaths keeps the application view and the authoritative turn journal
+// out of Gi's old database. No contents are copied from the old database.
+func StatePaths(base string) (projection, journal string) {
+	return base + ".durable-view.sqlite", base + ".durable-turns.sqlite"
+}
+
+// OpenDurableEngine is the production constructor. It fails if the journal
+// cannot be opened, rather than routing a model turn through another engine.
+func OpenDurableEngine(ctx context.Context, s *store.Store, cfg config.RuntimeConfig, journal string) (*Engine, error) {
+	registry := durable.NewRegistry()
+	fs := durabletools.LocalEnv(cfg.WorkspaceRoot)
+	for _, tool := range []durable.ToolRegistration{
+		durabletools.Read(fs), durabletools.Edit(fs), durabletools.Write(fs), durabletools.Bash(fs, durabletools.BashOptions{
+			Prepare: func(ctx context.Context, command *durabletools.BashExecution, _ *durable.ToolAPI) error {
+				prepared, err := shellenv.Prepare(ctx, s.DB(), cfg.ShellPath, command.Command)
+				if err != nil {
+					return err
+				}
+				command.Command = prepared.Command
+				if prepared.Env != nil {
+					command.InheritEnv = false
+					command.Env = make(map[string]string, len(prepared.Env))
+					for _, value := range prepared.Env {
+						key, value, ok := strings.Cut(value, "=")
+						if ok {
+							command.Env[key] = value
+						}
+					}
+				}
+				return nil
+			},
+		}),
+	} {
+		if err := registry.Register(tool); err != nil {
+			return nil, fmt.Errorf("register durable tool %s: %w", tool.Definition.Name, err)
+		}
+	}
+	sandbox, err := durable.NewQuickJSSandbox(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("open durable codemode sandbox: %w", err)
+	}
+	codemode, err := durable.NewCodemodeExtension(sandbox)
+	if err == nil {
+		err = registry.Install(&codemode)
+	}
+	if err != nil {
+		return nil, errors.Join(err, sandbox.Close(context.WithoutCancel(ctx)))
+	}
+	engine, err := openDurableEngine(ctx, s, cfg, journal, durable.Options{
+		Registry: registry, Models: inference.DurableModel, RequestOptions: inference.DurableRequestOptions,
+	})
+	if err != nil {
+		return nil, errors.Join(err, sandbox.Close(context.WithoutCancel(ctx)))
+	}
+	engine.durableCodemode = sandbox
+	return engine, nil
+}
+
+func openDurableEngine(ctx context.Context, s *store.Store, cfg config.RuntimeConfig, journal string, options durable.Options) (*Engine, error) {
+	e := newProjectionEngine(s, cfg, cfg.SystemPrompt, nil)
+	if options.Registry == nil {
+		options.Registry = durable.NewRegistry()
+	}
+	if err := options.Registry.Install(&durable.Extension{Name: "gi.hooks", ToolHooks: durable.ToolHooks{BeforeTool: e.beforeDurableTool}}); err != nil {
+		return nil, errors.Join(err, e.Close())
+	}
+	e.durableRegistry = options.Registry
+	for _, name := range []string{"skills", "messages", "plan"} {
+		tool, found := e.tools.GetRegistered(name)
+		if !found {
+			return nil, errors.Join(fmt.Errorf("Gi tool %q is missing", name), e.Close())
+		}
+		if err := e.registerDurableHostTool(tool); err != nil {
+			return nil, errors.Join(fmt.Errorf("register durable host tool %s: %w", name, err), e.Close())
+		}
+	}
+
+	if options.Env == nil {
+		options.Env = func(ctx context.Context, target durable.EnvTarget) (durable.ExecutionEnvironment, error) {
+			sessionID, err := turnruntime.HostSession(ctx, target.Read)
+			if err != nil {
+				return nil, err
+			}
+			return &durableToolEnvironment{Env: durabletools.LocalEnv(target.Cwd), sessionID: sessionID, taskID: target.Read.TaskID()}, nil
+		}
+	}
+	runtime, err := turnruntime.OpenRuntime(ctx, journal, options)
+	if err != nil {
+		return nil, errors.Join(err, e.Close())
+	}
+	e.durable = runtime
+	return e, nil
+}
+
+// runDurableTurn submits an application request exactly once. The durable
+// journal owns generation and tool execution; Gi's SQLite rows are a view.
+func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run *preparedTurnRun) {
+	finish := func(err error) {
+		if r.engine.closing.Load() {
+			return // Leave the journal to settle and reattach on the next launch.
+		}
+		if errors.Is(err, context.Canceled) {
+			r.finishTurn(s, run.turnID, run.sessionID, run.agentID, run.model, "aborted", "", "cancelled")
+			return
+		}
+		r.finishTurn(s, run.turnID, run.sessionID, run.agentID, run.model, "failed", "Durable turn: "+err.Error(), "durable_turn")
+	}
+	model, err := inference.DurableModelRef(r.engine.runtimeCfg.DefaultProvider, run.model)
+	if err != nil {
+		finish(err)
+		return
+	}
+	level, _ := run.turn.Metadata["selected_thinking_level"].(string)
+	thinking := goai.ModelThinkingLevel(level)
+	change := durable.AgentChange{Model: model, Cwd: r.engine.runtimeCfg.WorkspaceRoot, SystemPrompt: r.engine.systemPrompt, ThinkingLevel: thinking}
+	conversation, err := r.engine.durable.Session(ctx, run.sessionID, change)
+	if err != nil {
+		finish(err)
+		return
+	}
+	if run.turn.Metadata["durable_resume_cancel"] == true {
+		if err := conversation.Abort(ctx); err != nil {
+			finish(err)
+		} else {
+			finish(context.Canceled)
+		}
+		return
+	}
+	cfg := r.engine.runtimeCfg
+	transport := goai.Transport(cfg.Transport)
+	switch transport {
+	case goai.TransportAuto, goai.TransportSSE, goai.TransportWebSocket, goai.TransportWebSocketCached:
+	default:
+		transport = ""
+	}
+	autoCompact := r.engine.autoCompaction()
+	settings := durable.RequestSettings{Transport: transport, CompactionOverrides: &durable.CompactionSettings{Enabled: &autoCompact}}
+	if cfg.Compaction.ReserveTokens > 0 {
+		settings.CompactionOverrides.ReserveTokens = &cfg.Compaction.ReserveTokens
+	}
+	if cfg.Compaction.KeepRecentTokens > 0 {
+		settings.CompactionOverrides.KeepRecentTokens = &cfg.Compaction.KeepRecentTokens
+	}
+	patch := durable.AgentPatch{Model: &model, ThinkingLevel: &thinking, Settings: &settings}
+	codemodeOff := r.engine.sessionCodemodeMode(ctx, run.sessionID) == "off"
+	if allowed, restricted := durableToolScope(run.turn.Metadata); restricted {
+		if codemodeOff {
+			allowed = slices.DeleteFunc(allowed, func(name string) bool { return name == codemodeToolName })
+		}
+		patch.Tools = &allowed
+	} else {
+		removed := []string{}
+		if codemodeOff {
+			removed = append(removed, codemodeToolName)
+		}
+		patch.ToolsRemoved = &removed // Default registry minus explicit removals.
+	}
+	if cfg.MaxIterations > 0 {
+		patch.MaxTurns = &cfg.MaxIterations
+	}
+	if err := conversation.ConfigurePatch(ctx, patch); err != nil {
+		finish(err)
+		return
+	}
+	if run.turn.Metadata["operation"] == "manual_compaction" {
+		var instructions *string
+		if text, _ := run.turn.Metadata["custom_instructions"].(string); text != "" {
+			instructions = &text
+		}
+		id, compactErr := conversation.Compact(ctx, instructions)
+		if compactErr == nil {
+			var task durable.TaskRecord
+			task, compactErr = r.engine.durable.WaitForTask(ctx, id)
+			if compactErr == nil && task.State.Status != "done" {
+				compactErr = fmt.Errorf("compaction ended with status %s", task.State.Status)
+			}
+		}
+		if compactErr != nil {
+			finish(compactErr)
+		} else {
+			r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, 0)
+		}
+		return
+	}
+	stream, err := r.engine.durable.WatchEvents(ctx, conversation.ID())
+	if err != nil {
+		finish(err)
+		return
+	}
+	defer stream.Stop()
+	if err := stream.Start(func(_ context.Context, events []durable.AgentEvent) error {
+		for _, event := range events {
+			r.durableEvent(run, event)
+		}
+		return nil
+	}); err != nil {
+		finish(err)
+		return
+	}
+	user := r.userMessageWithProviderSafeMedia(ctx, run.sessionID, run.prompt, run.turn.Metadata)
+	input := durable.Input{RequestID: run.turnID, Blocks: user.Content}
+	submission, err := conversation.Submit(ctx, input)
+	if err != nil {
+		finish(err)
+		return
+	}
+	result, err := r.waitDurableTurn(ctx, run, conversation, submission)
+	if err != nil {
+		if ctx.Err() != nil && !r.engine.closing.Load() {
+			abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			abortErr := conversation.Abort(abortCtx)
+			cancel()
+			if abortErr != nil {
+				finish(abortErr)
+				return
+			}
+		}
+		finish(err)
+		return
+	}
+	if result.Submission.Status != "done" || result.Message == nil {
+		finish(fmt.Errorf("submission %d did not produce an answer (%s)", submission.ID(), result.Record.Reason))
+		return
+	}
+	if err := r.projectDurableActivity(ctx, run, conversation, result.Record); err != nil {
+		finish(err)
+		return
+	}
+	if result.Record.Entry != 0 {
+		if err := s.LinkDurableUserEntry(ctx, run.sessionID, run.turnID, durableEntryString(result.Record.Entry)); err != nil {
+			finish(err)
+			return
+		}
+	}
+	var text strings.Builder
+	for _, block := range result.Message.Content {
+		if block.Type == "text" {
+			text.WriteString(block.Text)
+		}
+	}
+	msgID := fmt.Sprintf("durable-reply-%020d", result.Record.Answer)
+	payload := map[string]any{"kind": "chat", "turn_id": run.turnID, "agent_id": run.agentID, "durable_submission": submission.ID(), "durable_entry": durableEntryString(result.Record.Answer), "provider_content_blocks": result.Message.Content}
+	inserted, err := s.AddDurableViewMessage(ctx, msgID, run.sessionID, "assistant", text.String(), payload)
+	if err != nil {
+		finish(err)
+		return
+	}
+	if inserted {
+		r.broadcastPost(run.sessionID, run.turnID, msgID, text.String(), run.agentID)
+	}
+	r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, 1)
+}
+
+func (r *sessionRunner) durableEvent(run *preparedTurnRun, event durable.AgentEvent) {
+	emit := func(kind string, values map[string]any) {
+		values["type"], values["chat_jid"], values["turn_id"] = kind, "gi:"+run.sessionID, run.turnID
+		r.engine.broadcast(run.sessionID, values)
+	}
+	switch event.Type {
+	case "message_update":
+		for _, change := range event.Changes {
+			if change.Type == "text_delta" || change.Type == "thinking_delta" {
+				emit(change.Type, map[string]any{"delta": change.Delta})
+			}
+		}
+	case "tool_execution_start":
+		emit("tool_call_start", map[string]any{"id": event.ToolCallID, "name": event.ToolName})
+		r.engine.PublishRuntimeToolEvent("tool_started", run.sessionID, run.turnID, run.agentID, event.ToolName, event.ToolCallID, 0, nil,
+			map[string]any{"occurrence_id": durableEntryString(event.Task), "arguments": event.Args})
+	case "tool_execution_end":
+		emit("tool_call_end", map[string]any{"id": event.ToolCallID, "name": event.ToolName})
+		kind := "tool_finished"
+		var err error
+		payload := map[string]any{"occurrence_id": durableEntryString(event.Task), "output": event.Output}
+		if event.Message != nil {
+			_, text, _ := durableActivityMessage(*event.Message)
+			payload["output"], payload["details"] = text, event.Message.Details
+			if event.Message.IsError {
+				kind, err = "tool_failed", errors.New(text)
+			}
+		} else if event.Error != "" {
+			kind, err = "tool_failed", errors.New(event.Error)
+		}
+		r.engine.PublishRuntimeToolEvent(kind, run.sessionID, run.turnID, run.agentID, event.ToolName, event.ToolCallID, 0, err, payload)
+	}
+}
+
+func (e *Engine) resumeDurableView(ctx context.Context) error {
+	e.durableViewOnce.Do(func() {
+		e.awaitDirectMCPTools(ctx)
+		sessions, err := e.store.ReopenDurableView(ctx)
+		if err != nil {
+			e.durableViewErr = err
+			return
+		}
+		for _, sessionID := range sessions {
+			e.durableViewErr = errors.Join(e.durableViewErr, e.startNextQueuedTurn(ctx, sessionID))
+		}
+		if e.durableViewErr == nil {
+			e.durableViewErr = e.durable.Resume(ctx)
+		}
+	})
+	return e.durableViewErr
+}
+
+func (e *Engine) runDurableSidePrompt(ctx context.Context, sessionID, prompt, system, model string, emit func(string, string)) (*SidePromptResult, error) {
+	ref, err := inference.DurableModelRef(e.runtimeCfg.DefaultProvider, model)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(system) == "" {
+		system = SidePromptDefaultSystem
+	}
+	tools := []string{}
+	change := durable.AgentChange{Model: ref, SystemPrompt: system, Tools: &tools, Extensions: &tools}
+	parent, err := e.durable.Session(ctx, sessionID, durable.AgentChange{Model: ref, Cwd: e.runtimeCfg.WorkspaceRoot, SystemPrompt: e.systemPrompt})
+	if err != nil {
+		return nil, err
+	}
+	one := 1
+	view, err := parent.View(ctx, durable.ConversationWindow{Min: &one, Max: &one})
+	if err != nil {
+		return nil, err
+	}
+	copy, err := view.Copy(durable.DefaultLimits())
+	if err != nil {
+		return nil, err
+	}
+	var side *durable.ConversationHandle
+	if len(copy.Entries) == 0 {
+		side, err = e.durable.CreateConversation(ctx, change)
+	} else {
+		side, err = parent.ForkWithInit(ctx, copy.Entries[len(copy.Entries)-1].ID, &change, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if emit != nil {
+		stream, err := e.durable.WatchEvents(ctx, side.ID())
+		if err != nil {
+			return nil, err
+		}
+		defer stream.Stop()
+		if err := stream.Start(func(_ context.Context, events []durable.AgentEvent) error {
+			for _, event := range events {
+				for _, part := range event.Changes {
+					if part.Type == "text_delta" || part.Type == "thinking_delta" {
+						emit(part.Type, part.Delta)
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	submission, err := side.Submit(ctx, durable.Input{Content: prompt})
+	if err != nil {
+		return nil, err
+	}
+	result, err := submission.Wait(ctx)
+	if err != nil {
+		if ctx.Err() != nil && !e.closing.Load() {
+			abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			err = errors.Join(err, side.Abort(abortCtx))
+		}
+		return nil, err
+	}
+	if result.Submission.Status != "done" || result.Message == nil {
+		return nil, fmt.Errorf("durable side prompt: %s", result.Record.Reason)
+	}
+	var text, thinking strings.Builder
+	for _, part := range result.Message.Content {
+		switch part.Type {
+		case "text":
+			text.WriteString(part.Text)
+		case "thinking":
+			thinking.WriteString(part.Thinking)
+		}
+		if text.Len()+thinking.Len() > 512*1024 {
+			return nil, errors.New("side prompt output exceeds limit")
+		}
+	}
+	return &SidePromptResult{Status: "success", Result: text.String(), Thinking: thinking.String(), Model: model}, nil
+}
+
+func durableToolScope(metadata map[string]any) ([]string, bool) {
+	if metadata["subturn_tools_restricted"] != true {
+		return nil, false
+	}
+	names := tools.EffectiveToolNamesFromMetadata(metadata)
+	allowed := make([]string, 0, len(names))
+	for _, name := range names {
+		if name == "shell" {
+			name = "bash"
+		}
+		allowed = append(allowed, name)
+	}
+	return tools.NormalizeToolNames(allowed), true
+}

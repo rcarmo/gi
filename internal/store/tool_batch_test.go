@@ -25,7 +25,7 @@ func toolBatchFixture(t *testing.T) (*Store, context.Context, *ToolBatchCheckpoi
 	}
 	_, err = s.SettleProviderAttempt(ctx, "t", "s", "batch-provider", ProviderReceipt{MessageID: "batch-message", Iteration: 2, Decision: "tools", Usage: &goai.Usage{Input: 3}, Payload: map[string]any{
 		"kind": "tool_calls", "turn_id": "t", "tool_calls": []map[string]any{{"id": call.ID, "name": call.Name, "arguments": call.Arguments}},
-		"provider_message": &goai.Message{Role: "assistant", Content: []goai.ContentBlock{{Type: "toolCall", ID: call.ID, Name: call.Name, Arguments: call.Arguments}}},
+		"provider_message": &goai.Message{Role: "assistant", Content: []goai.ContentBlock{{Type: "toolCall", ID: call.ID, Name: call.Name, Arguments: call.Arguments.(map[string]any)}}},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -77,11 +77,11 @@ func TestToolBatchFramingAndOwnedPreparedArguments(t *testing.T) {
 	}
 	startToolBatchCall(t, s, ctx, call)
 	state := readToolBatch(t, s)
-	if state == nil || state.Calls[0].OccurrenceID != "physical-1" || !state.Calls[0].ReplaySafe || state.Calls[0].Prepared.Arguments["value"] != json.Number("9007199254740993") {
+	if state == nil || state.Calls[0].OccurrenceID != "physical-1" || !state.Calls[0].ReplaySafe || state.Calls[0].Prepared.Arguments.(map[string]any)["value"] != json.Number("9007199254740993") {
 		t.Fatalf("prepared state = %+v", state)
 	}
-	call.Arguments["value"] = "mutated caller value"
-	if state = readToolBatch(t, s); state == nil || state.Calls[0].Prepared.Arguments["value"] != json.Number("9007199254740993") {
+	call.Arguments.(map[string]any)["value"] = "mutated caller value"
+	if state = readToolBatch(t, s); state == nil || state.Calls[0].Prepared.Arguments.(map[string]any)["value"] != json.Number("9007199254740993") {
 		t.Fatalf("owned state changed: %+v", state)
 	}
 }

@@ -481,21 +481,31 @@ func (c *chatTUI) slashMenuKeys() gotui.KeyMap {
 	if !c.slash.active {
 		return nil
 	}
-	return gotui.KeyMap{
-		gotui.OnPreemptStop(gotui.KeyUp, func(gotui.KeyEvent) { c.moveSlashSelection(-1) }),
-		gotui.OnPreemptStop(gotui.KeyDown, func(gotui.KeyEvent) { c.moveSlashSelection(1) }),
-		gotui.OnPreemptStop(gotui.KeyPageUp, func(gotui.KeyEvent) { c.pageSlashSelection(-1) }),
-		gotui.OnPreemptStop(gotui.KeyPageDown, func(gotui.KeyEvent) { c.pageSlashSelection(1) }),
-		gotui.OnPreemptStop(gotui.KeyTab, func(gotui.KeyEvent) { c.applySlashSelection(false) }),
-		gotui.OnPreemptStop(gotui.KeyEnter, func(gotui.KeyEvent) { c.applySlashSelection(true) }),
-		gotui.OnPreemptStop(gotui.KeyEscape, func(gotui.KeyEvent) { c.closeSlashMenu() }),
+	bindings := gotui.KeyMap{}
+	add := func(action string, handler func(gotui.KeyEvent), fallback ...gotui.KeyMatcher) {
+		bindings = append(bindings, defaultPiKeys.preemptBindings(action, handler, fallback...)...)
 	}
+	add("tui.select.up", func(gotui.KeyEvent) { c.moveSlashSelection(-1) }, gotui.KeyUp)
+	add("tui.select.down", func(gotui.KeyEvent) { c.moveSlashSelection(1) }, gotui.KeyDown)
+	add("tui.select.pageUp", func(gotui.KeyEvent) { c.pageSlashSelection(-1) }, gotui.KeyPageUp)
+	add("tui.select.pageDown", func(gotui.KeyEvent) { c.pageSlashSelection(1) }, gotui.KeyPageDown)
+	add("tui.input.tab", func(gotui.KeyEvent) { c.applySlashSelection(false) }, gotui.KeyTab)
+	add("tui.select.confirm", func(gotui.KeyEvent) { c.applySlashSelection(true) }, gotui.KeyEnter)
+	add("tui.select.cancel", func(gotui.KeyEvent) { c.closeSlashMenu() }, gotui.KeyEscape, gotui.KeyCtrlC)
+	return bindings
+}
+
+func (c *chatTUI) autocompleteMaxVisible() int {
+	if c.cfg.AutocompleteMaxVisible == 0 {
+		return slashMaxVisible
+	}
+	return c.cfg.AutocompleteMaxVisible
 }
 
 func (c *chatTUI) slashVisibleRange() (int, int) {
-	n := len(c.slash.items)
-	start := max(0, min(c.slash.selected-slashMaxVisible/2, n-slashMaxVisible))
-	return start, min(start+slashMaxVisible, n)
+	n, limit := len(c.slash.items), c.autocompleteMaxVisible()
+	start := max(0, min(c.slash.selected-limit/2, n-limit))
+	return start, min(start+limit, n)
 }
 
 func (c *chatTUI) slashMenuHeight() int {
@@ -563,8 +573,9 @@ func (c *chatTUI) slashMenuRows(width int) [][]gotui.TextSpan {
 }
 
 func (c *chatTUI) renderSlashMenu(width int) *gotui.Element {
-	rows := c.slashMenuRows(width)
-	block := gotui.New(gotui.WithDirection(gotui.Column), gotui.WithWidthPercent(100), gotui.WithHeight(len(rows)))
+	pad := editorPaddingForWidth(width, c.cfg.EditorPaddingX)
+	rows := c.slashMenuRows(width - 2*pad)
+	block := gotui.New(gotui.WithDirection(gotui.Column), gotui.WithWidthPercent(100), gotui.WithHeight(len(rows)), gotui.WithPaddingTRBL(0, pad, 0, pad))
 	for _, spans := range rows {
 		block.AddChild(gotui.New(gotui.WithWidthPercent(100), gotui.WithHeight(1), gotui.WithWrap(false), gotui.WithRichText(spans...)))
 	}

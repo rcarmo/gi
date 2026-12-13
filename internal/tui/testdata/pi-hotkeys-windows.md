@@ -26,7 +26,8 @@
 | Key | Action |
 |-----|--------|
 | `Tab` | Path completion / accept autocomplete |
-| `Escape` | Cancel autocomplete / abort streaming |
+| `Escape/Ctrl+C` | Cancel autocomplete |
+| `Escape` | Abort streaming or running bash command |
 | `Ctrl+C` | Clear editor (first) / exit (second) |
 | `Ctrl+D` | Exit (when editor is empty) |
 | `` | Suspend to background |
@@ -39,7 +40,7 @@
 | `Ctrl+X` | Copy selection or last assistant message |
 | `Ctrl+Q` | Queue follow-up message |
 | `Alt+Q` | Restore queued messages |
-| `Alt+V` | Paste files on macOS, images, or text from clipboard |
+| `Alt+V/Ctrl+V` | Paste files on macOS, images, or text from clipboard |
 | `/` | Slash commands |
 | `!` | Run bash command |
 | `!!` | Run bash command (excluded from context) |

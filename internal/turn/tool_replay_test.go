@@ -56,7 +56,7 @@ func TestForkToolReplayAfterReopen(t *testing.T) {
 			t.Fatalf("%s replay: %+v", id, messages)
 		}
 		restored := goai.GetToolCalls(&messages[0])
-		if len(restored) != 1 || restored[0].ID != "call" || restored[0].Arguments["command"] != "exit 1" {
+		if len(restored) != 1 || restored[0].ID != "call" || restored[0].Arguments.(map[string]any)["command"] != "exit 1" {
 			t.Fatalf("%s calls: %+v", id, restored)
 		}
 		if messages[1].Role != goai.RoleToolResult || messages[1].ToolCallID != "call" || !messages[1].IsError || messages[1].Details == nil {

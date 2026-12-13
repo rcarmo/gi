@@ -3,12 +3,16 @@ package tui
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/inference"
 	"github.com/rcarmo/gi/internal/shellenv"
+	"github.com/rcarmo/gi/internal/store"
 	gitools "github.com/rcarmo/gi/internal/tools"
+	"github.com/rcarmo/gi/internal/turn"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -27,7 +31,7 @@ func (c *chatTUI) handleCommand(text string) {
 	case "/bug":
 		c.appendTranscript(c.bugPreviewLines(fields[1:])...)
 	case "/trust":
-		c.appendTranscript("trust: unsupported; project MCP configuration is ignored, not trusted. No trust state was changed.")
+		c.openTrustSelector()
 	case "/help":
 		c.transcript = append(c.transcript, c.helpLines()...)
 	case "/hotkeys":
@@ -273,7 +277,7 @@ func (c *chatTUI) extensionCommandLines(text string, fields []string) ([]string,
 // Pi-style slash autocomplete below the editor.
 // piCommands mirrors Pi's BUILTIN_SLASH_COMMANDS: same order, names and
 // argument hints, with Pi's descriptions where gi behaves the same. Pi
-// /trust is omitted because gi has no project trust enforcement model.
+// Pi 1.10.0 command order and descriptions.
 var piCommands = []struct{ name, hint string }{
 	{"/settings", "Open settings menu"},
 	{"/model <provider/model>", "Select model (opens selector UI)"},
@@ -283,12 +287,15 @@ var piCommands = []struct{ name, hint string }{
 	{"/export [path]", "Export session (HTML default, or specify path: .html/.jsonl)"},
 	{"/import <path>", "Import and resume a session from a JSONL file"},
 	{"/share", "Share session as a secret GitHub gist"},
+	{"/bug [description]", "Prepare a private bug report for the Pi developers"},
 	{"/copy [--osc52|--native|--auto|--fallback]", "Copy last agent message to clipboard"},
 	{"/name <name>", "Set session display name"},
 	{"/session", "Show session info and stats"},
+	{"/changelog [version]", "Read bundled offline release notes"},
 	{"/hotkeys", "Show all keyboard shortcuts"},
 	{"/fork", "Create a new fork from a previous user message"},
 	{"/clone [@agentN]", "Duplicate the current session at the current position"},
+	{"/trust", "Save project trust decision for future sessions"},
 	{"/login <provider>", "Configure provider authentication"},
 	{"/logout", "Remove provider authentication"},
 	{"/new", "Start a new session"},
@@ -296,8 +303,6 @@ var piCommands = []struct{ name, hint string }{
 	{"/resume [index|session_id]", "Resume a different session"},
 	{"/reload", "Reload config, skills and context files"},
 	{"/quit", "Quit gi"},
-	{"/changelog [version]", "Read bundled offline release notes"},
-	{"/bug [preview]", "Preview allowlisted local diagnostics (no upload)"},
 }
 
 // giCommands are gi's own commands, listed after Pi's built-ins the way Pi
@@ -565,15 +570,24 @@ func (c *chatTUI) reloadLines() []string {
 		workspace = config.DefaultWorkspaceRoot()
 	}
 	reloaded := config.Load(workspace)
+	var keybindingErr error
+	if err := reloadPiKeyBindings(); err != nil {
+		keybindingErr = err
+	}
+	c.setOutputPadding(reloaded.DisableOutputPadding)
 	c.cfg = reloaded
 	if c.input != nil {
 		c.input.placeholder = "Send a message…"
 	}
 	lines := []string{
 		"reload: config refreshed",
+
 		fmt.Sprintf("- workspace=%s", c.cfg.WorkspaceRoot),
 		fmt.Sprintf("- provider=%s model=%s thinking=%s", c.cfg.DefaultProvider, c.cfg.DefaultModel, c.cfg.DefaultThinkingLevel),
 		fmt.Sprintf("- discovery: skills=%d tools=%d", len(c.cfg.Discovery.Skills), len(c.cfg.Discovery.Tools)),
+	}
+	if keybindingErr != nil {
+		lines = append(lines, "warn: "+keybindingErr.Error()+"; using default keybindings")
 	}
 	discoveredExtensions := gitools.DiscoverExtensionScripts(c.cfg.WorkspaceRoot)
 	mountedExtensions := 0
@@ -665,5 +679,127 @@ func (c *chatTUI) copyModeFromArgs(args []string) (mode string, persist bool, us
 		return mode, persist, ""
 	default:
 		return "off", persist, ""
+	}
+}
+
+func (c *chatTUI) executeShellShortcut(command string, excluded bool) {
+	if c.shellCancel != nil {
+		c.appendTranscript("warn: A bash command is already running. Press Escape to cancel it first.")
+		c.input.SetText("!" + command)
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c.shellCancel = cancel
+	modelWasRunning := c.running
+	previousStatus := c.status
+	c.running = true
+	c.status = "Running shell command"
+	scope := c.selectionScope()
+	started := time.Now()
+	c.appendTranscriptBlock(transcriptBlockMeta{Key: fmt.Sprintf("bash-live:%d", started.UnixNano()), Kind: "bash", Title: "$ " + command, Status: "running", StartedAt: started.Format(time.RFC3339Nano)}, nil)
+	go func() {
+		lines, result := c.runLocalShellCommand(ctx, command, excluded)
+		cancel()
+		var recordErr error
+		if c.engine != nil {
+			for c.engine.LiveActiveTurn(scope.id) != "" {
+				time.Sleep(25 * time.Millisecond)
+			}
+			recordErr = c.engine.RecordShellExecution(context.Background(), scope.id, result)
+		}
+		c.applySessionCompletion(scope, func() {
+			c.shellCancel = nil
+			c.running = modelWasRunning && c.engine != nil && c.engine.LiveActiveTurn(scope.id) != ""
+			c.status = previousStatus
+			if !c.running {
+				c.status = ""
+			}
+			if len(c.transcript) > 0 {
+				c.transcript = c.transcript[:len(c.transcript)-1]
+			}
+			c.appendTranscript(lines...)
+			if recordErr != nil {
+				c.appendTranscript("error: could not record shell result: " + recordErr.Error())
+			}
+		})
+	}()
+}
+
+func (c *chatTUI) runLocalShellCommand(ctx context.Context, command string, excluded bool) ([]string, turn.ShellExecution) {
+	started := time.Now()
+	r := turn.ShellExecution{Command: command, Excluded: excluded, StartedAt: started, EndedAt: started}
+	prepared, err := shellenv.Prepare(ctx, func() *sql.DB {
+		if c.store != nil {
+			return c.store.DB()
+		}
+		return nil
+	}(), c.cfg.ShellPath, command)
+	if err == nil {
+		var cmd *exec.Cmd
+		cmd, err = gitools.ShellCommand(ctx, prepared.ShellPath, prepared.Command)
+		if err == nil {
+			if root := strings.TrimSpace(c.cfg.WorkspaceRoot); root != "" {
+				cmd.Dir = root
+			}
+			if prepared.Env != nil {
+				cmd.Env = prepared.Env
+			}
+			var out []byte
+			out, err = cmd.CombinedOutput()
+			r.Output = string(out)
+			if exit := new(exec.ExitError); errors.As(err, &exit) {
+				r.ExitCode = exit.ExitCode()
+			}
+		}
+	}
+	r.EndedAt = time.Now()
+	status := "ok"
+	if err != nil {
+		status = "error"
+		if r.Output == "" {
+			r.Output = err.Error()
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+			r.Cancelled = true
+		}
+	}
+	return c.bashBlockLines(command, r.Output, status, err, started, r.EndedAt), r
+}
+
+func (c *chatTUI) renderStoredShellExecution(m store.Message) []string {
+	command, _ := m.Payload["command"].(string)
+	output, _ := m.Payload["output"].(string)
+	code, _ := m.Payload["exit_code"].(float64)
+	startText, _ := m.Payload["started_at"].(string)
+	endText, _ := m.Payload["ended_at"].(string)
+	start, _ := time.Parse(time.RFC3339Nano, startText)
+	end, _ := time.Parse(time.RFC3339Nano, endText)
+	meta := transcriptBlockMeta{Key: m.ID, Kind: "bash", Title: "$ " + command, Status: "ok", StartedAt: startText, EndedAt: endText, DurationMS: recordedToolDuration(end.Sub(start).Milliseconds())}
+	if int(code) != 0 {
+		meta.Status = "error"
+	}
+	lines := []string{encodeTranscriptBlockMarker(meta)}
+	for _, line := range strings.Split(strings.TrimRight(output, "\n"), "\n") {
+		lines = append(lines, "│ "+line)
+	}
+	if full, _ := m.Payload["full_output_path"].(string); full != "" {
+		lines = append(lines, "│ Output truncated. Full output: "+full)
+	}
+	return lines
+}
+
+func (c *chatTUI) printFullscreenExitOutput() {
+	if c.cfg.FullscreenExitOutput == "resume-hint" {
+		fmt.Fprintf(os.Stdout, "Resume this session in %s with: gi\n", c.cfg.WorkspaceRoot)
+		return
+	}
+	for _, line := range c.transcript {
+		if strings.HasPrefix(line, transcriptBlockMarkerPrefix) {
+			if meta, ok := decodeTranscriptBlockMarker(line); ok {
+				fmt.Fprintln(os.Stdout, meta.Title)
+				continue
+			}
+		}
+		fmt.Fprintln(os.Stdout, strings.TrimPrefix(line, "│ "))
 	}
 }

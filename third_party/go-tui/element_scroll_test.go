@@ -175,3 +175,19 @@ func TestElement_ScrollToTop(t *testing.T) {
 		t.Errorf("after ScrollToTop, y = %d, want 0", y)
 	}
 }
+
+func TestElement_ScrollbarAlwaysReservesGutterForFittingContent(t *testing.T) {
+	const width, height = 12, 5
+	e := New(WithSize(width, height), WithScrollable(ScrollVertical), WithScrollbarAlways(true), WithDirection(Column))
+	e.AddChild(New(WithHeight(2), WithBackground(NewStyle().Background(Red))))
+	buf := NewBuffer(width, height)
+	e.RenderTo(buf, width, height)
+	if !e.needsVerticalScrollbar() {
+		t.Fatal("forced scrollbar was not needed")
+	}
+	for y := range height {
+		if cell := buf.Cell(width-1, y); cell.Rune != '█' && cell.Rune != '│' {
+			t.Fatalf("row %d scrollbar = %q", y, cell.Rune)
+		}
+	}
+}

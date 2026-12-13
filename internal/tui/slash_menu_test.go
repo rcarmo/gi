@@ -81,7 +81,7 @@ func TestSlashEnterCompletesAndSubmits(t *testing.T) {
 
 // The catalogue lists Pi's built-in commands first, in Pi's order.
 func TestSlashCatalogueFollowsPiBuiltinOrder(t *testing.T) {
-	pi := []string{"settings", "model", "tree", "thinking", "scoped-models", "export", "import", "share", "copy", "name", "session", "hotkeys", "fork", "clone", "login", "logout", "new", "compact", "resume", "reload", "quit"}
+	pi := []string{"settings", "model", "tree", "thinking", "scoped-models", "export", "import", "share", "bug", "copy", "name", "session", "changelog", "hotkeys", "fork", "clone", "trust", "login", "logout", "new", "compact", "resume", "reload", "quit"}
 	items := (&chatTUI{}).slashCommandItems()
 	if len(items) < len(pi) {
 		t.Fatalf("catalogue too short: %d", len(items))
@@ -115,5 +115,36 @@ func TestSlashMenuAfterLeadingWhitespace(t *testing.T) {
 	}
 	if c.slash.active {
 		t.Fatal("slash menu opened after text")
+	}
+}
+
+func TestSlashVisibleRangeUsesConfiguredLimit(t *testing.T) {
+	c := &chatTUI{slash: slashMenu{active: true, items: make([]slashItem, 24)}}
+	c.cfg.AutocompleteMaxVisible = 7
+	c.pageSlashSelection(1)
+	if c.slash.selected != 7 {
+		t.Fatalf("paged to %d; want 7", c.slash.selected)
+	}
+	if start, end := c.slashVisibleRange(); start != 4 || end != 11 || c.slashMenuHeight() != 8 {
+		t.Fatalf("window = [%d, %d), height = %d; want [4, 11) plus a hint", start, end, c.slashMenuHeight())
+	}
+}
+
+func TestSlashMenuUsesPiSelectionBindings(t *testing.T) {
+	previous := defaultPiKeys
+	t.Cleanup(func() { defaultPiKeys = previous })
+	loaded := piKeyBindings{keys: map[string][]gotui.KeyMatcher{"tui.select.down": {gotui.Rune('n').Ctrl()}, "tui.select.confirm": {gotui.Rune('y').Ctrl()}}}
+	defaultPiKeys.custom = &loaded
+	c := &chatTUI{}
+	c.slash.active = true
+	c.slash.items = []slashItem{{name: "one"}, {name: "two"}}
+	c.input = newMultilineInput(40, "", func(string) {}, nil)
+	pressMenuKey(t, c.slashMenuKeys(), gotui.KeyEvent{Key: gotui.KeyRune, Rune: 'n', Mod: gotui.ModCtrl})
+	if c.slash.selected != 1 {
+		t.Fatalf("custom selection key left index %d", c.slash.selected)
+	}
+	pressMenuKey(t, c.slashMenuKeys(), gotui.KeyEvent{Key: gotui.KeyRune, Rune: 'y', Mod: gotui.ModCtrl})
+	if c.slash.active {
+		t.Fatal("custom confirm did not accept slash item")
 	}
 }

@@ -85,6 +85,9 @@ func (e *Engine) recoverProviderRetry(ctx context.Context, claim store.ActiveTur
 // registered tools/hooks and enabled MCP. Constructors may recover terminal
 // projections, but cannot dispatch a provider before runtime setup is complete.
 func (e *Engine) ResumeInterruptedWork(ctx context.Context) error {
+	if e != nil && e.durable != nil {
+		return e.resumeDurableView(ctx)
+	}
 	if ctx == nil {
 		return fmt.Errorf("nil recovery context")
 	}

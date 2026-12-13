@@ -1,0 +1,66 @@
+[
+ {
+  "width": 10,
+  "pad": 0,
+  "text": "abcdefghi",
+  "cursor": [
+   9,
+   0
+  ],
+  "rows": [
+   "abcdefghi"
+  ]
+ },
+ {
+  "width": 10,
+  "pad": 2,
+  "text": "abcdef",
+  "cursor": [
+   8,
+   0
+  ],
+  "rows": [
+   "  abcdef"
+  ]
+ },
+ {
+  "width": 10,
+  "pad": 2,
+  "text": "one abcdefghi",
+  "cursor": [
+   5,
+   2
+  ],
+  "rows": [
+   "  one",
+   "  abcdef",
+   "  ghi"
+  ]
+ },
+ {
+  "width": 9,
+  "pad": 1,
+  "text": "one two\nthree",
+  "cursor": [
+   6,
+   1
+  ],
+  "rows": [
+   " one two",
+   " three"
+  ]
+ },
+ {
+  "width": 4,
+  "pad": 3,
+  "text": "abcd",
+  "cursor": [
+   3,
+   1
+  ],
+  "rows": [
+   " ab",
+   " cd"
+  ]
+ }
+]

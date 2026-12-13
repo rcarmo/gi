@@ -73,16 +73,16 @@ An instance with no enrolled owner permits application access. The CLI binds to 
 
 ## Terminal
 
-The terminal targets Pi 1.1.0's workflows and keyboard handling using Go widgets. The first [1.1.0 alignment slice](implementation/terminal/tui-pi-1.1.0.md) ports editor Home/End versus transcript Ctrl+Home/Ctrl+End; [recorded tool duration](internal/tool-duration.md) now survives live/restored rendering with explicit legacy/projection limits. Terminal status and output padding are still open. Web overlays do not become permanent terminal panels.
+The terminal targets Pi 1.10.0 interaction and rendering workflows. The [TUI parity audit](implementation/terminal/tui-pi-1.10.0.md) lists verified behavior and open differences. [Recorded tool duration](internal/tool-duration.md) survives live and restored rendering with explicit projection limits. Web overlays do not become permanent terminal panels.
 
 | Area | Behaviour | Limits |
 |---|---|---|
-| Pi commands | `/settings`, `/model`, `/thinking`, `/scoped-models`, `/tree`, `/fork`, `/clone`, `/resume`, `/new`, `/name`, `/session`, `/compact`, `/copy`, `/export` (HTML or JSONL), `/import`, `/share` (secret gist), `/login`, `/logout`, `/hotkeys`, `/reload`, `/quit`, with Pi's argument completions. | `/bug`, `/changelog` and `/trust` have no Gi equivalent yet ([gi#16](https://github.com/rcarmo/gi/issues/16)). |
+| Pi commands | `/settings`, `/model`, `/thinking`, `/scoped-models`, `/tree`, `/fork`, `/clone`, `/resume`, `/new`, `/name`, `/session`, `/compact`, `/copy`, `/export` (HTML or JSONL), `/import`, `/share` (secret gist), `/login`, `/logout`, `/hotkeys`, `/reload`, `/quit`, with Pi's argument completions. | Gi has Pi-equivalent `/trust`, local `/bug` previews and bundled `/changelog` notes. The Radius share destination is missing. |
 | Gi commands | `/abort`, `/queue`, `/retry`, `/draft`, `/attach`, `/attachments`, `/detach`, `/paste-image`, `/tools`, `/mcp`, `/codemode`, `/skills`, `/agents`, `/spawn`, `/switch`, `/send`, `/where`, `/plugins`, `/scrollback`. | — |
 | Themes and keys | Pi's dark, light and terminal-derived themes, custom theme files with live reload, and Pi's default keybindings, kill ring, undo and jump. | — |
 | Transcript | Fullscreen paging, tool folding, Pi-style message and tool bands, rendered search with occurrence navigation, prompt jumps and the "Jump to latest message" cue. | Search across wraps of prewrapped Markdown and inline code is incomplete. |
 | Native scrollback | `-tui-mode regular` (or the `tuiMode` setting): terminal-owned history, selection and copy. | Not every fullscreen feature is available. |
-| Editor | Cursor-following window capped at 30% of the rows, grapheme-aware wrapping, Pi's large-paste markers, unchanged draft bytes. | — |
+| Editor | Cursor-following window capped at 30% of the rows, grapheme-aware wrapping, Pi's large-paste markers, unchanged draft bytes, configurable editor/output padding and autocomplete rows. | See the audit for remaining settings. |
 | Files and copy | Durable pending media references, `/copy`, drag selection with edge scroll, word and line selection, OSC 52 clipboard by default, OSC 8 links. | Clipboard and link activation depend on the terminal emulator. |
 | Authentication | Local terminal access uses the local runtime. `/login` handles provider OAuth and API keys. | Passkey management needs the browser. |
 

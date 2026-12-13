@@ -4,12 +4,12 @@
 //   bun scripts/golden-editor-keys.mjs [node_modules dir]
 import { existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { requirePi150, goldenPath } from './pi-reference.mjs';
+import { requirePiReference, goldenPath } from './pi-reference.mjs';
 
 const candidates = [process.argv[2], `${homedir()}/.bun/install/global/node_modules`, "/workspace/.cache/pi-ref/node_modules"];
 const root = candidates.find((dir) => dir && existsSync(`${dir}/@earendil-works/pi-tui/dist/index.js`));
 if (!root) throw new Error("pi-tui not found");
-requirePi150(root, ['@earendil-works/pi-tui']);
+requirePiReference(root, ['@earendil-works/pi-tui']);
 const tui = await import(`${root}/@earendil-works/pi-tui/dist/index.js`);
 
 const identity = (s) => s;
@@ -68,3 +68,25 @@ for (const [name, steps] of Object.entries(scenarios)) {
 	out[name] = { steps, states };
 }
 writeFileSync(goldenPath('pi-editor-keys.json'), JSON.stringify(out, null, 1) + "\n");
+
+// Record visible rows and the cursor column from the real editor, including
+// end-of-line cursors that reuse a cell from the right margin.
+const layouts = [
+	{ width: 10, pad: 0, text: "abcdefghi" },
+	{ width: 10, pad: 2, text: "abcdef" },
+	{ width: 10, pad: 2, text: "one abcdefghi" },
+	{ width: 9, pad: 1, text: "one two\nthree" },
+	{ width: 4, pad: 3, text: "abcd" },
+];
+for (const layout of layouts) {
+	const editor = new tui.Editor({ requestRender() {}, terminal: { rows: 24 } }, theme, { paddingX: layout.pad });
+	editor.focused = true;
+	editor.setText(layout.text);
+	layout.rows = editor.render(layout.width).slice(1, -1).map((line, y) => {
+		const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
+		const cursor = plain.indexOf(tui.CURSOR_MARKER);
+		if (cursor >= 0) layout.cursor = [cursor, y];
+		return plain.replace(/\x1b_[^\x07]*\x07/g, "").trimEnd();
+	});
+}
+writeFileSync(goldenPath("pi-editor-padding.json"), JSON.stringify(layouts, null, 1) + "\n");

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	gimcp "github.com/rcarmo/gi/internal/mcp"
+	"github.com/rcarmo/gi/internal/toolargs"
 	"github.com/rcarmo/gi/internal/tools"
 	goai "github.com/rcarmo/go-ai"
 )
@@ -92,12 +93,12 @@ func (e *Engine) toolSearchTool() tools.RegisteredTool {
 		Name: tools.ToolSearchName, Description: tools.ToolSearchDescription, Parameters: json.RawMessage(tools.ToolSearchParameters),
 		Source: "builtin", Kind: "read", Weight: "lightweight", ModelOnly: true,
 		Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-			query, _ := call.Arguments["query"].(string)
+			query, _ := toolargs.Object(call.Arguments)["query"].(string)
 			if strings.TrimSpace(query) == "" {
 				return "", errors.New("query must not be empty")
 			}
 			limit := tools.DefaultToolSearchLimit
-			if v, ok := call.Arguments["limit"]; ok && v != nil {
+			if v, ok := toolargs.Object(call.Arguments)["limit"]; ok && v != nil {
 				f, ok := v.(float64)
 				if !ok || f != float64(int(f)) || f <= 0 {
 					return "", errors.New("limit must be a positive integer")

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rcarmo/gi/internal/store"
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 )
 
@@ -26,7 +27,7 @@ func ExecuteDashboardWidget(ctx context.Context, rt ToolRuntime, call goai.ToolC
 	if rt.Store == nil || rt.SessionID == "" {
 		return "", fmt.Errorf("send_dashboard_widget: runtime session is required")
 	}
-	for key := range call.Arguments {
+	for key := range toolargs.Object(call.Arguments) {
 		switch key {
 		case "html", "content", "title", "open_label", "interactive", "chat_jid", "widget_id":
 		default:
@@ -34,7 +35,7 @@ func ExecuteDashboardWidget(ctx context.Context, rt ToolRuntime, call goai.ToolC
 		}
 	}
 	text := func(key string, fallback string, max int) (string, error) {
-		value, present := call.Arguments[key]
+		value, present := toolargs.Object(call.Arguments)[key]
 		if !present {
 			return fallback, nil
 		}
@@ -81,7 +82,7 @@ func ExecuteDashboardWidget(ctx context.Context, rt ToolRuntime, call goai.ToolC
 		return "", fmt.Errorf("send_dashboard_widget: only the current session is allowed")
 	}
 	interactive := true
-	if v, present := call.Arguments["interactive"]; present {
+	if v, present := toolargs.Object(call.Arguments)["interactive"]; present {
 		var ok bool
 		interactive, ok = v.(bool)
 		if !ok {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rcarmo/gi/internal/store"
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 )
 
@@ -67,15 +68,15 @@ func numberArg(args map[string]any, key string) (int, bool, error) {
 // 50 KB with continuation notices) for workspace files, vfs:// files and fts://
 // results, and image files attached as images when the runtime allows.
 func ExecuteReadTool(ctx context.Context, rt ToolRuntime, call goai.ToolCall) (string, error) {
-	path, _ := call.Arguments["path"].(string)
+	path, _ := toolargs.Object(call.Arguments)["path"].(string)
 	if path == "" {
 		return "", fmt.Errorf("read: path is required")
 	}
-	offset, hasOffset, err := numberArg(call.Arguments, "offset")
+	offset, hasOffset, err := numberArg(toolargs.Object(call.Arguments), "offset")
 	if err != nil {
 		return "", err
 	}
-	limit, hasLimit, err := numberArg(call.Arguments, "limit")
+	limit, hasLimit, err := numberArg(toolargs.Object(call.Arguments), "limit")
 	if err != nil {
 		return "", err
 	}

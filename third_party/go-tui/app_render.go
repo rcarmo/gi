@@ -12,6 +12,8 @@ func (a *App) Render() {
 	}
 	a.renderFrame()
 	a.rebuildDispatchTable()
+	a.enableHoverMotion()
+	a.recheckHover()
 }
 
 // renderFrame performs the actual render cycle: clear buffer, re-render
@@ -85,12 +87,13 @@ func (a *App) renderFrame() {
 	// Mount() marks active keys during Render(); sweep removes the rest.
 	if a.mounts != nil {
 		a.mounts.sweep()
+		a.startPendingWatchers()
 	}
 
 	// Collect and start component watchers (once after first render)
 	if !a.componentWatchersStarted {
 		if a.root != nil {
-			a.componentWatchers = collectComponentWatchers(a.rootComponent, a.root)
+			a.componentWatchers = collectComponentWatchers(a.rootComponent)
 			for _, w := range a.componentWatchers {
 				w.Start(a.watcherQueue, a.rootWatcherCh)
 			}
@@ -241,6 +244,9 @@ func (a *App) RenderFull() {
 	}
 
 	a.renderOverlays(width, height)
+	if a.mounts != nil {
+		a.startPendingWatchers()
+	}
 
 	// Full render to terminal, wrapped like renderFrame's output phase.
 	a.beginSyncUpdate()
@@ -252,6 +258,8 @@ func (a *App) RenderFull() {
 		a.postRenderHook()
 	}
 	a.placeCursor()
+	a.enableHoverMotion()
+	a.recheckHover()
 }
 
 // syncUpdater is an optional capability in the http.Flusher style: only
@@ -286,11 +294,14 @@ func (a *App) rerenderComponent() {
 	}
 	el := a.rootComponent.Render(a)
 	el.setAppRecursive(a)
+	carryScrollOffsets(a.root, el)
 	a.root = el
+	// Fresh elements: re-apply hover: classes before layout.
+	a.syncHoverStyles(false)
 	// Refresh focusManager references: re-renders produce new Element
 	// objects, so the focusManager's old references become stale.
-	// Rebuild the focusable list from the current tree, preserving
-	// the focus index so the focused element stays focused.
+	// Rebuild the focusable list from the current tree; refreshFromTree
+	// finds the focused element again.
 	a.focus.refreshFromTree(el)
 }
 
@@ -299,13 +310,15 @@ func (a *App) rerenderComponent() {
 func (a *App) renderOverlays(width, height int) {
 	// Apply focus scoping so overlay elements get correct focus borders.
 	focusScoped := false
+	carriedInit := a.overlayFocusInit
+	a.overlayFocusInit = false
 	for i := len(a.overlays) - 1; i >= 0; i-- {
 		if a.overlays[i].trapFocus {
 			a.focus.ScopeTo(a.overlays[i].element)
 			focusScoped = true
 			// Move focus into the modal only on the first frame after open.
 			// This avoids calling Next()/MarkDirty() on every render frame.
-			if a.overlays[i].needsFocusInit {
+			if a.overlays[i].needsFocusInit || carriedInit {
 				a.overlays[i].needsFocusInit = false
 				current := a.focus.Focused()
 				if current == nil || !a.focus.isInScope(current) {

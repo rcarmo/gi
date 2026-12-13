@@ -1530,7 +1530,13 @@ func TestCreateSessionForkFromKeepsAgentUnlessExplicitPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := New(s, nil, config.RuntimeConfig{})
+	cfg := config.RuntimeConfig{WorkspaceRoot: t.TempDir()}
+	engine, err := turn.OpenDurableEngine(t.Context(), s, cfg, filepath.Join(t.TempDir(), "turns.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	srv := New(s, engine, cfg)
 	for _, input := range []struct{ body, agent string }{{`{"fork_from":"source-copy"}`, "neo"}, {`{"fork_from":"source-copy","agent_id":"peer7"}`, "peer7"}} {
 		req := httptest.NewRequest("POST", "/api/sessions", strings.NewReader(input.body))
 		res := httptest.NewRecorder()

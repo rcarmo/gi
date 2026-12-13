@@ -4,9 +4,9 @@ Copyright (c) Mario Zechner / Earendil Works):
 
 - template.html, template.css, template.js
 
-with the libraries Pi vendors alongside it:
+with updated browser builds of the libraries Pi vendors alongside it:
 
-- vendor/marked.min.js: marked v18.0.5 (MIT License)
-- vendor/highlight.min.js: highlight.js v11.9.0 (BSD-3-Clause License)
+- vendor/marked.min.js: marked v18.4.1 (`marked/lib/marked.umd.js`, MIT License)
+- vendor/highlight.min.js: highlight.js v11.12.0 (`@highlightjs/cdn-assets/highlight.min.js`, BSD-3-Clause License)
 
-Refresh them from a newer Pi with scripts/golden-export-html.mjs.
+Refresh the Pi template with scripts/golden-export-html.mjs, then reapply the browser builds if Pi ships older versions.

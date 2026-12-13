@@ -381,3 +381,135 @@ func TestDefaultScopedModelsRespectExplicitSettings(t *testing.T) {
 		t.Fatal("explicit empty user scope ignored")
 	}
 }
+
+func TestTUIOutputAndAutocompleteSettings(t *testing.T) {
+	root, agent := t.TempDir(), t.TempDir()
+	t.Setenv("GI_CODING_AGENT_DIR", agent)
+	t.Setenv("PI_CODING_AGENT_DIR", agent)
+	if err := os.WriteFile(filepath.Join(agent, "settings.json"), []byte(`{"outputPad":0,"autocompleteMaxVisible":7}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := Load(root); !cfg.DisableOutputPadding || cfg.AutocompleteMaxVisible != 7 {
+		t.Fatalf("global output pad or autocomplete not applied: padded=%v limit=%d", !cfg.DisableOutputPadding, cfg.AutocompleteMaxVisible)
+	}
+	if err := PersistOutputPadding(root, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := PersistAutocompleteMaxVisible(root, 10); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := Load(root); cfg.DisableOutputPadding || cfg.AutocompleteMaxVisible != 10 {
+		t.Fatalf("project output pad or autocomplete not applied: padded=%v limit=%d", !cfg.DisableOutputPadding, cfg.AutocompleteMaxVisible)
+	}
+}
+
+func TestProjectTrustPersistsWithNearestParent(t *testing.T) {
+	agent, root := t.TempDir(), t.TempDir()
+	t.Setenv("GI_CODING_AGENT_DIR", agent)
+	child := filepath.Join(root, "one", "two")
+	if err := os.MkdirAll(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PersistProjectTrust(root, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := ProjectTrust(child); err != nil || got == nil || !*got {
+		t.Fatalf("parent trust = %v, %v", got, err)
+	}
+	if _, err := PersistProjectTrust(child, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := ProjectTrust(child); err != nil || got == nil || *got {
+		t.Fatalf("child override = %v, %v", got, err)
+	}
+}
+
+func TestUntrustedProjectSkipsPiResources(t *testing.T) {
+	agent, root := t.TempDir(), t.TempDir()
+	t.Setenv("GI_CODING_AGENT_DIR", agent)
+	if err := os.MkdirAll(filepath.Join(root, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".pi", "settings.json"), []byte(`{"defaultProvider":"untrusted-provider","defaultModel":"untrusted-model"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PersistProjectTrust(root, false); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Load(root)
+	if cfg.DefaultProvider == "untrusted-provider" || cfg.DefaultModel == "untrusted-model" || len(cfg.Discovery.Skills) != 0 {
+		t.Fatalf("untrusted project resources loaded: provider=%q model=%q discovery=%+v", cfg.DefaultProvider, cfg.DefaultModel, cfg.Discovery)
+	}
+	if _, err := PersistProjectTrust(root, true); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Load(root)
+	if cfg.DefaultProvider != "untrusted-provider" || cfg.DefaultModel != "untrusted-model" {
+		t.Fatalf("trusted project resources not loaded: provider=%q model=%q", cfg.DefaultProvider, cfg.DefaultModel)
+	}
+}
+
+func TestPiQueueAndDoubleEscapeSettings(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".pi", "settings.json"), []byte(`{"steeringMode":"all","followUpMode":"all","doubleEscapeAction":"fork"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Load(root)
+	if cfg.SteeringMode != "all" || cfg.FollowUpMode != "all" || cfg.DoubleEscapeAction != "fork" {
+		t.Fatalf("Pi queue settings not loaded: %+v", cfg)
+	}
+	if err := PersistSteeringMode(root, "one-at-a-time"); err != nil {
+		t.Fatal(err)
+	}
+	if err := PersistFollowUpMode(root, "one-at-a-time"); err != nil {
+		t.Fatal(err)
+	}
+	if err := PersistDoubleEscapeAction(root, "none"); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Load(root)
+	if cfg.SteeringMode != "one-at-a-time" || cfg.FollowUpMode != "one-at-a-time" || cfg.DoubleEscapeAction != "none" {
+		t.Fatalf("Pi queue settings not persisted: %+v", cfg)
+	}
+}
+
+func TestGlobalDefaultTrustNeverSkipsProjectResources(t *testing.T) {
+	agent, root := t.TempDir(), t.TempDir()
+	t.Setenv("GI_CODING_AGENT_DIR", agent)
+	if err := os.WriteFile(filepath.Join(agent, "settings.json"), []byte(`{"defaultProjectTrust":"never"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".pi", "settings.json"), []byte(`{"defaultModel":"project-secret"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := Load(root); cfg.DefaultModel == "project-secret" {
+		t.Fatal("defaultProjectTrust=never loaded project settings")
+	}
+}
+
+func TestFullscreenTUISettingsRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	if err := PersistFullscreenExitOutput(root, "resume-hint"); err != nil {
+		t.Fatal(err)
+	}
+	if err := PersistFullscreenScrollbar(root, "always"); err != nil {
+		t.Fatal(err)
+	}
+	if err := PersistFullscreenCopyOnSelect(root, false); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Load(root)
+	if cfg.FullscreenExitOutput != "resume-hint" || cfg.FullscreenScrollbar != "always" || cfg.FullscreenCopyOnSelect {
+		t.Fatalf("fullscreen settings: %+v", cfg)
+	}
+	fresh := Load(t.TempDir())
+	if fresh.FullscreenExitOutput != "transcript" || fresh.FullscreenScrollbar != "auto" || !fresh.FullscreenCopyOnSelect {
+		t.Fatalf("fullscreen defaults: exit=%q scrollbar=%q copy=%v", fresh.FullscreenExitOutput, fresh.FullscreenScrollbar, fresh.FullscreenCopyOnSelect)
+	}
+}

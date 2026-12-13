@@ -47,7 +47,7 @@ func sessionTestChat(t *testing.T) *chatTUI {
 		}
 	}
 	e := turn.New(s)
-	c := &chatTUI{store: s, engine: e, cfg: config.RuntimeConfig{DefaultModel: "bootstrap"}, draftLineIndex: -1}
+	c := &chatTUI{store: s, engine: e, cfg: config.RuntimeConfig{DefaultModel: "bootstrap", FullscreenCopyOnSelect: true}, draftLineIndex: -1}
 	c.ensureInput()
 	c.bindSession("A")
 	t.Cleanup(func() { c.stopSessionSubscription(); e.Close(); s.Close() })

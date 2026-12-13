@@ -1135,34 +1135,36 @@ test-program-status-reader:
 
 # Compare the current TUI goldens with exact published references, without
 # installing/updating Pi globally or rewriting the checked-in fixtures.
-.PHONY: test-tui-pi110-reference test-tui-pi130-reference test-tui-pi150-reference
-test-tui-pi110-reference test-tui-pi130-reference: test-tui-pi150-reference
+.PHONY: test-tui-pi110-reference test-tui-pi130-reference test-tui-pi150-reference test-tui-pi1100-reference
+test-tui-pi110-reference test-tui-pi130-reference test-tui-pi150-reference: test-tui-pi1100-reference
 
-test-tui-pi150-reference:
+test-tui-pi1100-reference:
 	$(BUN) test scripts/pi-reference.test.ts
-	@set -eu; root="$(GI_TEST_RUN_ROOT)/pi150-reference"; mkdir -p "$$root/home" "$$root/goldens"; \
+	@set -eu; root="$(GI_TEST_RUN_ROOT)/pi1100-reference"; mkdir -p "$$root/home" "$$root/goldens"; \
 	trap 'rm -rf "$$root"' EXIT; \
-	printf '%s\n' '{"private":true,"dependencies":{"@earendil-works/pi-tui":"1.5.0","@earendil-works/pi-coding-agent":"1.5.0"}}' > "$$root/package.json"; \
+	printf '%s\n' '{"private":true,"dependencies":{"@earendil-works/pi-tui":"1.10.0","@earendil-works/pi-coding-agent":"1.10.0"}}' > "$$root/package.json"; \
 	HOME="$$root/home" BUN_INSTALL_CACHE_DIR="$$root/cache" $(BUN) install --cwd "$$root"; \
 	export PI_GOLDEN_OUTPUT_DIR="$$root/goldens" PI_CODING_AGENT_DIR="$$root/home/.pi/agent" GI_CODING_AGENT_DIR="$$root/home/.gi/agent"; \
 	$(BUN) scripts/golden-pi-navigation.mjs "$$root/node_modules/@earendil-works/pi-tui"; \
 	$(BUN) scripts/golden-editor-keys.mjs "$$root/node_modules"; \
 	$(BUN) scripts/golden-hotkeys.mjs "$$root/node_modules"; \
 	$(BUN) scripts/golden-scoped-models.mjs "$$root/node_modules"; \
+	$(BUN) scripts/golden-settings.mjs "$$root/node_modules"; \
 	for file in "$$root"/goldens/*; do diff -u "internal/tui/testdata/$$(basename "$$file")" "$$file"; done; \
-	echo 'Pi 1.5.0 navigation/editor/hotkeys/scoped-models goldens match; isolated reference disposed'
+	echo 'Pi 1.10.0 navigation/editor/hotkeys/scoped-models/settings goldens match; isolated reference disposed'
 
-.PHONY: fmt-pi150 generate-pi150-reference upgrade-joker tidy
+.PHONY: fmt-pi150 generate-pi1100-reference upgrade-joker tidy
 fmt-pi150:
 	gofmt -w internal/tui/selector_paging.go internal/tui/pi150_alignment_test.go internal/tui/colored_spacing_test.go internal/tui/queue_input_test.go internal/store/queued_steering_restore.go internal/store/queued_steering_restore_test.go docs/embed_test.go
 
 # Explicit regeneration, separate from the comparison gate. PI_NODE_MODULES
-# must contain exact published 1.5.0 packages (generators check identities).
-generate-pi150-reference:
+# must contain exact published 1.10.0 packages (generators check identities).
+generate-pi1100-reference:
 	$(BUN) scripts/golden-pi-navigation.mjs "$(PI_NODE_MODULES)/@earendil-works/pi-tui"
 	$(BUN) scripts/golden-editor-keys.mjs "$(PI_NODE_MODULES)"
 	$(BUN) scripts/golden-hotkeys.mjs "$(PI_NODE_MODULES)"
 	$(BUN) scripts/golden-scoped-models.mjs "$(PI_NODE_MODULES)"
+	$(BUN) scripts/golden-settings.mjs "$(PI_NODE_MODULES)"
 
 # Explicit dependency maintenance; never invoked implicitly by a build.
 JOKER_VERSION ?= v42.12.6
@@ -1176,3 +1178,7 @@ tidy:
 .PHONY: test-upstream-alignment
 test-upstream-alignment: $(TESTPROFILE)
 	$(TESTPROFILE) gotest $(RACE) -count=3 -run 'TestPi110|TestEditorKeysMatchPi|TestHotkeysMatchPi|TestPiConfiguredWebSocketAcceptsLargeProviderEvent|TestPiTransport|TestRecorded.*Duration|TestProgramStatus|Test.*Retry' ./internal/tui ./internal/inference ./internal/config ./internal/turn
+
+.PHONY: test-tui-durable-pty
+test-tui-durable-pty: build
+	GI_BINARY="$(abspath $(BIN))" bash scripts/test-durable-tui.sh

@@ -3,6 +3,7 @@ package inference
 import (
 	"strings"
 
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 )
 
@@ -113,7 +114,7 @@ func (f *fallbackProgress) observe(event goai.Event) *goai.Message {
 		}
 	case *goai.ToolCallEndEvent:
 		if b := f.block(e.ContentIndex, "toolCall"); b != nil {
-			*b = goai.ContentBlock{Type: "toolCall", ID: e.ToolCall.ID, Name: e.ToolCall.Name, Arguments: e.ToolCall.Arguments, ArgumentsError: e.ToolCall.ArgumentsError, ThoughtSignature: e.ToolCall.ThoughtSignature, ThoughtSignaturePresent: e.ToolCall.ThoughtSignaturePresent, Namespace: e.ToolCall.Namespace, NamespacePresent: e.ToolCall.NamespacePresent}
+			*b = toolargs.Block(e.ToolCall)
 		}
 	}
 	if len(f.message.Content) == 0 {

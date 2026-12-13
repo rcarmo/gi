@@ -1,7 +1,7 @@
 # go-tui runtime snapshot for Gi
 
-Source: `github.com/grindlemire/go-tui v0.22.1`, tag commit
-`cadf283dd4d5b8e6d4f2d9031915ce90c1c86e47`. Upstream LICENSE is retained.
+Source: `github.com/grindlemire/go-tui v0.24.0`, tag commit
+`e8e00c2deebc167579757bb0b682b2e43554c1ed`. Upstream LICENSE is retained.
 
 This snapshot contains root runtime Go files/tests and their internal dependencies
 (`debug`, `highlight`, `layout`, `markdown`, `tailwind`). It deliberately omits
@@ -9,7 +9,7 @@ upstream CLI, code generator, LSP, examples and website. Those are not used by G
 Runtime files include the patches and extensions listed below. `gi-row-redraw.patch`
 records the original row-redraw change; `gi-unicode-perf.patch` records the Unicode
 performance delta against Gi main `78a35073` (which already has #34 caching).
-Module metadata is unchanged.
+The snapshot retains only the module dependencies needed by the runtime.
 
 The patch adds opt-in `WithRowRedraw`, `RenderRows` and `Buffer.RowDiff`, to
 repaint entire changed rows on the existing synchronized output path. Default

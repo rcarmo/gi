@@ -28,7 +28,8 @@ const piHotkeysTemplate = "**Navigation**\n" +
 	"\n**Other**\n" +
 	"| Key | Action |\n|-----|--------|\n" +
 	"| `Tab` | Path completion / accept autocomplete |\n" +
-	"| `Escape` | Cancel autocomplete / abort streaming |\n" +
+	"| `Escape/Ctrl+C` | Cancel autocomplete |\n" +
+	"| `Escape` | Abort streaming or running bash command |\n" +
 	"| `Ctrl+C` | Clear editor (first) / exit (second) |\n" +
 	"| `Ctrl+D` | Exit (when editor is empty) |\n" +
 	"| `{suspend}` | Suspend to background |\n" +

@@ -113,7 +113,7 @@ func TestToolHostEntryRequiresCommittedPreparedIntent(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := e.RegisterHook(HookApproveTool, "prepare", func(_ context.Context, req HookRequest) (HookResponse, error) {
-				req.ToolCall.Arguments["value"] = "prepared"
+				req.ToolCall.Arguments.(map[string]any)["value"] = "prepared"
 				return HookResponse{ToolCall: req.ToolCall}, nil
 			}); err != nil {
 				t.Fatal(err)

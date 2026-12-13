@@ -510,7 +510,7 @@ func (c *chatTUI) editResultBelow(block transcriptRenderableBlock) *gotui.Elemen
 	below := gotui.New(gotui.WithDirection(gotui.Column), gotui.WithWidthPercent(100), gotui.WithPaddingTRBL(0, 1, 0, 1))
 	below.AddChild(blankRow())
 	for _, line := range strings.Split(text, "\n") {
-		for _, row := range piTextRows([]gotui.TextSpan{{Text: line, Style: piFg(piError)}}, max(1, c.currentContentWidth()-2)) {
+		for _, row := range piTextRows([]gotui.TextSpan{{Text: line, Style: piFg(piError)}}, c.transcriptBlockContentWidth("error")) {
 			below.AddChild(row)
 		}
 	}

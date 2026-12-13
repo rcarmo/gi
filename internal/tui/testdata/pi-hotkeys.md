@@ -26,7 +26,8 @@
 | Key | Action |
 |-----|--------|
 | `Tab` | Path completion / accept autocomplete |
-| `Escape` | Cancel autocomplete / abort streaming |
+| `Escape/Ctrl+C` | Cancel autocomplete |
+| `Escape` | Abort streaming or running bash command |
 | `Ctrl+C` | Clear editor (first) / exit (second) |
 | `Ctrl+D` | Exit (when editor is empty) |
 | `Ctrl+Z` | Suspend to background |

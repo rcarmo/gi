@@ -33,6 +33,10 @@ type RuntimeConfig struct {
 	ScrollbackLimit      int                `json:"scrollback_limit"`
 	TUIHistoryLimit      int                `json:"tui_history_limit"`
 	TUIClipboardMode     string             `json:"tui_clipboard_mode"`
+	SteeringMode         string             `json:"steering_mode,omitempty"`
+	FollowUpMode         string             `json:"follow_up_mode,omitempty"`
+	DoubleEscapeAction   string             `json:"double_escape_action,omitempty"`
+	DefaultProjectTrust  string             `json:"default_project_trust,omitempty"`
 	// EnabledModelsConfigured reports an effective model shortlist, including
 	// gi's built-in defaults. An explicit empty enabledModels disables scoping.
 	EnabledModelsConfigured bool `json:"-"`
@@ -40,11 +44,19 @@ type RuntimeConfig struct {
 	Transport string `json:"transport"`
 	// TUIWheelScrollLines is Pi's fullscreenWheelScrollLines; 0 means "auto".
 	TUIWheelScrollLines int `json:"tui_wheel_scroll_lines"`
+	EditorPaddingX      int `json:"editor_padding_x,omitempty"`
+	// DisableOutputPadding represents Pi outputPad: 0. The default is one cell.
+	DisableOutputPadding   bool `json:"disable_output_padding,omitempty"`
+	AutocompleteMaxVisible int  `json:"autocomplete_max_visible,omitempty"`
 	// Theme is Pi's theme setting (project settings.json, else global).
 	Theme string `json:"theme,omitempty"`
 	// TUIMode is Pi's tuiMode setting (project, else global); the -tui-mode
 	// flag overrides it.
-	TUIMode string `json:"tui_mode,omitempty"`
+	TUIMode                string `json:"tui_mode,omitempty"`
+	FullscreenExitOutput   string `json:"fullscreen_exit_output,omitempty"`
+	FullscreenCopyOnSelect bool   `json:"fullscreen_copy_on_select,omitempty"`
+	FullscreenScrollbar    string `json:"fullscreen_scrollbar,omitempty"`
+	ShowTerminalProgress   bool   `json:"show_terminal_progress,omitempty"`
 	// ModelCatalogURL is the user setting modelCatalogUrl: the base URL of
 	// Pi's model catalogue service (Pi always uses https://pi.dev); empty: gi
 	// does not refresh models-store.json.
@@ -165,7 +177,13 @@ type piSettings struct {
 	// an auto pair "light/dark" resolved by the terminal's detected scheme.
 	Theme string `json:"theme"`
 	// TUIMode is Pi's tuiMode: "fullscreen" (default) or "regular".
-	TUIMode string `json:"tuiMode"`
+	TUIMode                string `json:"tuiMode"`
+	FullscreenExitOutput   string `json:"fullscreenExitOutput"`
+	FullscreenCopyOnSelect *bool  `json:"fullscreenCopyOnSelect"`
+	FullscreenScrollbar    string `json:"fullscreenScrollbar"`
+	Terminal               struct {
+		ShowTerminalProgress *bool `json:"showTerminalProgress"`
+	} `json:"terminal"`
 	// ExternalEditor is Pi's externalEditor (Ctrl+G).
 	ExternalEditor string `json:"externalEditor"`
 	ShellPath      string `json:"shellPath"`
@@ -179,6 +197,10 @@ type piSettings struct {
 	// BranchSummary is Pi's branchSummary: reserveTokens and skipPrompt.
 	BranchSummary        *piBranchSummary `json:"branchSummary"`
 	TreeFilterMode       string           `json:"treeFilterMode"`
+	SteeringMode         string           `json:"steeringMode"`
+	FollowUpMode         string           `json:"followUpMode"`
+	DoubleEscapeAction   string           `json:"doubleEscapeAction"`
+	DefaultProjectTrust  string           `json:"defaultProjectTrust"`
 	DefaultProvider      string           `json:"defaultProvider"`
 	JavaScriptRuntime    string           `json:"javascriptRuntime"`
 	DefaultModel         string           `json:"defaultModel"`
@@ -191,6 +213,9 @@ type piSettings struct {
 	TUIHistoryLimit      int              `json:"tuiHistoryLimit"`
 	TUIClipboardMode     string           `json:"tuiClipboardMode"`
 	// Pi's fullscreenWheelScrollLines: a number of lines, or "auto".
+	OutputPad                  *int                   `json:"outputPad"`
+	EditorPaddingX             *int                   `json:"editorPaddingX"`
+	AutocompleteMaxVisible     *int                   `json:"autocompleteMaxVisible"`
 	FullscreenWheelScrollLines any                    `json:"fullscreenWheelScrollLines"`
 	Compaction                 CompactionSettings     `json:"compaction"`
 	Retry                      ProviderRetrySettings  `json:"retry"`
@@ -251,7 +276,7 @@ func loadRuntimeConfig(workspaceRoot string, readSettings func(string, any) erro
 	if workspaceRoot == "" {
 		workspaceRoot = DefaultWorkspaceRoot()
 	}
-	cfg := RuntimeConfig{fileBacked: true, WorkspaceRoot: workspaceRoot, Compaction: CompactionSettings{Enabled: true}, InboundWork: InboundWorkSettings{Enabled: true}}
+	cfg := RuntimeConfig{fileBacked: true, WorkspaceRoot: workspaceRoot, FullscreenCopyOnSelect: true, Compaction: CompactionSettings{Enabled: true}, InboundWork: InboundWorkSettings{Enabled: true}}
 	var projectTools, projectExtensions []string
 	var projectCodemode *CodemodeSettings
 	var projectHideThinking *bool
@@ -265,7 +290,9 @@ func loadRuntimeConfig(workspaceRoot string, readSettings func(string, any) erro
 		cfg.UserAvatarBackground = pc.User.UserAvatarBackground
 	}
 	var ps piSettings
-	if err := readSettings(ProjectConfigFile(workspaceRoot, "settings.json"), &ps); err == nil {
+	projectSettingsPath := ProjectConfigFile(workspaceRoot, "settings.json")
+	projectSettingsLoaded := EffectiveProjectTrust(workspaceRoot) && readSettings(projectSettingsPath, &ps) == nil
+	if projectSettingsLoaded {
 		cfg.JavaScriptRuntime = strings.TrimSpace(ps.JavaScriptRuntime)
 		cfg.DefaultProvider = ps.DefaultProvider
 		cfg.DefaultModel = ps.DefaultModel
@@ -293,10 +320,22 @@ func loadRuntimeConfig(workspaceRoot string, readSettings func(string, any) erro
 		cfg.WorkspaceIndex = ps.WorkspaceIndex
 		cfg.Theme = strings.TrimSpace(ps.Theme)
 		cfg.TUIMode = strings.TrimSpace(ps.TUIMode)
+		cfg.FullscreenExitOutput = normalizeFullscreenExitOutput(ps.FullscreenExitOutput)
+		cfg.FullscreenScrollbar = normalizeFullscreenScrollbar(ps.FullscreenScrollbar)
+		if ps.Terminal.ShowTerminalProgress != nil {
+			cfg.ShowTerminalProgress = *ps.Terminal.ShowTerminalProgress
+		}
+		if ps.FullscreenCopyOnSelect != nil {
+			cfg.FullscreenCopyOnSelect = *ps.FullscreenCopyOnSelect
+		}
 		cfg.ExternalEditor = strings.TrimSpace(ps.ExternalEditor)
 		cfg.ShellPath = strings.TrimSpace(ps.ShellPath)
 		cfg.QuietStartup = parseQuietStartup(ps.QuietStartup)
 		cfg.TreeFilterMode = strings.TrimSpace(ps.TreeFilterMode)
+		cfg.SteeringMode = normalizeQueueMode(ps.SteeringMode)
+		cfg.FollowUpMode = normalizeQueueMode(ps.FollowUpMode)
+		cfg.DoubleEscapeAction = normalizeDoubleEscape(ps.DoubleEscapeAction)
+		cfg.DefaultProjectTrust = normalizeProjectTrust(ps.DefaultProjectTrust)
 		projectTools, projectExtensions, projectCodemode = ps.DefaultTools, ps.Extensions, ps.Codemode
 		projectHideThinking = ps.HideThinkingBlock
 		projectBranchSummary = ps.BranchSummary
@@ -308,6 +347,15 @@ func loadRuntimeConfig(workspaceRoot string, readSettings func(string, any) erro
 	}
 	cfg.VNCAllowDirect = os.Getenv("GI_WEB_VNC_ALLOW_DIRECT") == "true"
 	applyGlobalPiSettings(&cfg, readSettings)
+	if ps.AutocompleteMaxVisible != nil {
+		cfg.AutocompleteMaxVisible = min(20, max(3, *ps.AutocompleteMaxVisible))
+	}
+	if ps.EditorPaddingX != nil {
+		cfg.EditorPaddingX = max(0, *ps.EditorPaddingX)
+	}
+	if ps.OutputPad != nil {
+		cfg.DisableOutputPadding = *ps.OutputPad == 0
+	}
 	projectBranchSummary.apply(&cfg)
 	if projectHideThinking != nil {
 		cfg.HideThinkingBlock = *projectHideThinking
@@ -327,8 +375,10 @@ func loadRuntimeConfig(workspaceRoot string, readSettings func(string, any) erro
 			cfg.Codemode.InlineBudget = projectCodemode.InlineBudget
 		}
 	}
-	if discovery, err := skills.Discover(workspaceRoot); err == nil {
-		cfg.Discovery = discovery
+	if EffectiveProjectTrust(workspaceRoot) {
+		if discovery, err := skills.Discover(workspaceRoot); err == nil {
+			cfg.Discovery = discovery
+		}
 	}
 	if cfg.AssistantName == "" {
 		cfg.AssistantName = "Gi"
@@ -366,6 +416,12 @@ func loadRuntimeConfig(workspaceRoot string, readSettings func(string, any) erro
 	}
 	if len(cfg.Session.Dimensions) == 0 {
 		cfg.Session.Dimensions = []string{"chat"}
+	}
+	if cfg.FullscreenExitOutput == "" {
+		cfg.FullscreenExitOutput = "transcript"
+	}
+	if cfg.FullscreenScrollbar == "" {
+		cfg.FullscreenScrollbar = "auto"
 	}
 	if cfg.MaxIterations <= 0 {
 		cfg.MaxIterations = 64
@@ -464,6 +520,22 @@ func PersistTreeFilterMode(workspaceRoot, mode string) error {
 }
 
 // PersistTUIMode saves Pi's tuiMode.
+func PersistTerminalProgress(workspaceRoot string, enabled bool) error {
+	return persistPiNestedBool(workspaceRoot, "terminal", "showTerminalProgress", enabled)
+}
+
+func PersistFullscreenScrollbar(workspaceRoot, mode string) error {
+	return persistPiFields(workspaceRoot, map[string]any{"fullscreenScrollbar": normalizeFullscreenScrollbar(mode)})
+}
+
+func PersistFullscreenCopyOnSelect(workspaceRoot string, enabled bool) error {
+	return persistPiFields(workspaceRoot, map[string]any{"fullscreenCopyOnSelect": enabled})
+}
+
+func PersistFullscreenExitOutput(workspaceRoot, mode string) error {
+	return persistPiFields(workspaceRoot, map[string]any{"fullscreenExitOutput": normalizeFullscreenExitOutput(mode)})
+}
+
 func PersistTUIMode(workspaceRoot, mode string) error {
 	return persistPiFields(workspaceRoot, map[string]any{"tuiMode": mode})
 }
@@ -476,6 +548,41 @@ func PersistWheelScrollLines(workspaceRoot string, lines int) error {
 		v = "auto"
 	}
 	return persistPiFields(workspaceRoot, map[string]any{"fullscreenWheelScrollLines": v})
+}
+
+// PersistEditorPadding saves Pi's editorPaddingX.
+func PersistEditorPadding(workspaceRoot string, count int) error {
+	return persistPiFields(workspaceRoot, map[string]any{"editorPaddingX": min(3, max(0, count))})
+}
+
+// PersistOutputPadding saves Pi's outputPad (zero or one cell).
+func PersistOutputPadding(workspaceRoot string, disabled bool) error {
+	pad := 1
+	if disabled {
+		pad = 0
+	}
+	return persistPiFields(workspaceRoot, map[string]any{"outputPad": pad})
+}
+
+// PersistAutocompleteMaxVisible saves Pi's autocompleteMaxVisible.
+func PersistAutocompleteMaxVisible(workspaceRoot string, count int) error {
+	return persistPiFields(workspaceRoot, map[string]any{"autocompleteMaxVisible": min(20, max(3, count))})
+}
+
+func PersistSteeringMode(workspaceRoot, mode string) error {
+	return persistPiFields(workspaceRoot, map[string]any{"steeringMode": normalizeQueueMode(mode)})
+}
+
+func PersistFollowUpMode(workspaceRoot, mode string) error {
+	return persistPiFields(workspaceRoot, map[string]any{"followUpMode": normalizeQueueMode(mode)})
+}
+
+func PersistDefaultProjectTrust(workspaceRoot, value string) error {
+	return persistPiFields(workspaceRoot, map[string]any{"defaultProjectTrust": normalizeProjectTrust(value)})
+}
+
+func PersistDoubleEscapeAction(workspaceRoot, action string) error {
+	return persistPiFields(workspaceRoot, map[string]any{"doubleEscapeAction": normalizeDoubleEscape(action)})
 }
 
 // PersistHideThinkingBlock saves Pi's hideThinkingBlock.
@@ -574,6 +681,15 @@ func applyGlobalPiSettings(cfg *RuntimeConfig, readSettings func(string, any) er
 	}
 	cfg.Retry = global.Retry.overlay(cfg.Retry)
 	cfg.ModelCatalogURL = strings.TrimSpace(global.ModelCatalogURL)
+	if global.AutocompleteMaxVisible != nil {
+		cfg.AutocompleteMaxVisible = min(20, max(3, *global.AutocompleteMaxVisible))
+	}
+	if global.EditorPaddingX != nil {
+		cfg.EditorPaddingX = max(0, *global.EditorPaddingX)
+	}
+	if global.OutputPad != nil {
+		cfg.DisableOutputPadding = *global.OutputPad == 0
+	}
 	if global.HideThinkingBlock != nil {
 		cfg.HideThinkingBlock = *global.HideThinkingBlock
 	}
@@ -593,12 +709,36 @@ func applyGlobalPiSettings(cfg *RuntimeConfig, readSettings func(string, any) er
 	if cfg.TreeFilterMode == "" {
 		cfg.TreeFilterMode = strings.TrimSpace(global.TreeFilterMode)
 	}
+	if cfg.SteeringMode == "" {
+		cfg.SteeringMode = normalizeQueueMode(global.SteeringMode)
+	}
+	if cfg.FollowUpMode == "" {
+		cfg.FollowUpMode = normalizeQueueMode(global.FollowUpMode)
+	}
+	if cfg.DoubleEscapeAction == "" {
+		cfg.DoubleEscapeAction = normalizeDoubleEscape(global.DoubleEscapeAction)
+	}
+	if cfg.DefaultProjectTrust == "" {
+		cfg.DefaultProjectTrust = normalizeProjectTrust(global.DefaultProjectTrust)
+	}
 	global.BranchSummary.apply(cfg)
 	if cfg.Theme == "" {
 		cfg.Theme = strings.TrimSpace(global.Theme)
 	}
 	if cfg.TUIMode == "" {
 		cfg.TUIMode = strings.TrimSpace(global.TUIMode)
+	}
+	if cfg.FullscreenExitOutput == "" {
+		cfg.FullscreenExitOutput = normalizeFullscreenExitOutput(global.FullscreenExitOutput)
+	}
+	if cfg.FullscreenScrollbar == "" {
+		cfg.FullscreenScrollbar = normalizeFullscreenScrollbar(global.FullscreenScrollbar)
+	}
+	if global.Terminal.ShowTerminalProgress != nil {
+		cfg.ShowTerminalProgress = *global.Terminal.ShowTerminalProgress
+	}
+	if global.FullscreenCopyOnSelect != nil {
+		cfg.FullscreenCopyOnSelect = *global.FullscreenCopyOnSelect
 	}
 	if cfg.ShellPath == "" {
 		cfg.ShellPath = strings.TrimSpace(global.ShellPath)
@@ -623,8 +763,42 @@ func applyGlobalPiSettings(cfg *RuntimeConfig, readSettings func(string, any) er
 	}
 }
 
-// wheelScrollLines normalises Pi's fullscreenWheelScrollLines: a finite
-// number is clamped to 1..100; anything else ("auto", unset) is 0 (auto).
+func normalizeQueueMode(value string) string {
+	if value == "all" {
+		return value
+	}
+	return "one-at-a-time"
+}
+
+func normalizeProjectTrust(value string) string {
+	if value == "always" || value == "never" {
+		return value
+	}
+	return "ask"
+}
+
+func normalizeFullscreenScrollbar(value string) string {
+	if value == "always" || value == "hidden" {
+		return value
+	}
+	return "auto"
+}
+
+func normalizeFullscreenExitOutput(value string) string {
+	if value == "resume-hint" {
+		return value
+	}
+	return "transcript"
+}
+
+func normalizeDoubleEscape(value string) string {
+	switch value {
+	case "fork", "none":
+		return value
+	}
+	return "tree"
+}
+
 func wheelScrollLines(v any) int {
 	n, ok := v.(float64)
 	if !ok || n != n {
@@ -692,4 +866,23 @@ func parseQuietStartup(raw json.RawMessage) string {
 		return "header"
 	}
 	return ""
+}
+
+func persistPiNestedBool(workspace, section, key string, value bool) error {
+	_, err := updatePiSettings(workspace, "", func(d *settingsDocument) error {
+		fields := map[string]json.RawMessage{}
+		if raw, ok := d.Values[section]; ok {
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				return err
+			}
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		fields[key] = raw
+		d.Values[section], err = json.Marshal(fields)
+		return err
+	})
+	return err
 }

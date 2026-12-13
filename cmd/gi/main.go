@@ -88,7 +88,7 @@ func run() error {
 	acmeCache := flag.String("acme-cache", "sqlite", "ACME certificate cache: sqlite, vfs, or filesystem directory path")
 	acmeAcceptTOS := flag.Bool("acme-accept-tos", false, "Accept the ACME CA terms of service")
 	acmeHTTPListen := flag.String("acme-http-listen", ":http", "HTTP listen address for ACME HTTP-01 challenges and redirects; empty disables")
-	dbPath := flag.String("db", config.DefaultTUIDBPath(), "SQLite database path")
+	dbPath := flag.String("db", config.DefaultTUIDBPath(), "Base path for Gi’s durable journal and application view")
 	workspace := flag.String("workspace", config.DefaultWorkspaceRoot(), "Workspace root")
 	model := flag.String("model", "", "Override default model (e.g. gemma4:latest)")
 	logFile := flag.String("log-file", "", "Optional log file path")
@@ -142,9 +142,10 @@ func run() error {
 		defer os.Remove(*pidFile)
 	}
 
-	s, err := store.Open(*dbPath)
+	viewPath, journalPath := turn.StatePaths(*dbPath)
+	s, err := store.Open(viewPath)
 	if err != nil {
-		log.Fatalf("open store: %v", err)
+		log.Fatalf("open application view: %v", err)
 	}
 	defer s.Close()
 
@@ -154,7 +155,10 @@ func run() error {
 	}
 	processCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	engine := turn.NewWithRuntimeConfig(s, runtimeCfg, runtimeCfg.SystemPrompt)
+	engine, err := turn.OpenDurableEngine(processCtx, s, runtimeCfg, journalPath)
+	if err != nil {
+		log.Fatalf("open turn engine: %v", err)
+	}
 	engine.EnableMCP() // Pi mcp.json servers (.gi first, then .pi); connects in the background
 	defer engine.Close()
 	server := giweb.New(s, engine, runtimeCfg)

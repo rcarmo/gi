@@ -7147,7 +7147,7 @@ func TestToolCallHookCanMutateArgumentsDuringExecution(t *testing.T) {
 	}
 	executedValue := ""
 	if err := e.RegisterTool(tools.RegisteredTool{Name: "echo_test", Description: "Echo", Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-		executedValue = internalx.StringValue(call.Arguments["value"], "")
+		executedValue = internalx.StringValue(call.Arguments.(map[string]any)["value"], "")
 		return "exec:" + executedValue, nil
 	}}); err != nil {
 		t.Fatalf("register tool: %v", err)
@@ -7389,7 +7389,7 @@ done
 	if err != nil {
 		t.Fatalf("emit process hook: %v", err)
 	}
-	if resp.ToolCall == nil || resp.ToolCall.Name != "read" || internalx.StringValue(resp.ToolCall.Arguments["path"], "") != "process.md" {
+	if resp.ToolCall == nil || resp.ToolCall.Name != "read" || internalx.StringValue(resp.ToolCall.Arguments.(map[string]any)["path"], "") != "process.md" {
 		t.Fatalf("expected process hook mutation, got %#v", resp)
 	}
 	items, err := storeaudit.ListHookInvocationsByTurn(ctx, s.DB(), "turn_process_hook")
@@ -7434,7 +7434,7 @@ done
 		if err != nil {
 			t.Fatalf("invoke mounted process hook %d: %v", i, err)
 		}
-		if resp.ToolCall == nil || internalx.StringValue(resp.ToolCall.Arguments["path"], "") != "mounted.md" {
+		if resp.ToolCall == nil || internalx.StringValue(resp.ToolCall.Arguments.(map[string]any)["path"], "") != "mounted.md" {
 			t.Fatalf("expected mounted process hook mutation, got %#v", resp)
 		}
 	}

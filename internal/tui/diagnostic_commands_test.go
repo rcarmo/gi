@@ -40,7 +40,7 @@ func TestOfflineDiagnosticCommands(t *testing.T) {
 			t.Fatalf("%s changed draft: %q", command, c.input.Text())
 		}
 	}
-	if !strings.Contains(strings.Join(c.transcript, "\n"), "project MCP configuration is ignored, not trusted") {
-		t.Fatal("trust limitation not explicit")
+	if c.modelMenuKind != "select" || len(c.modelMenuChoices) < 2 {
+		t.Fatalf("/trust did not open Pi's trust decision selector: kind=%q choices=%v", c.modelMenuKind, c.modelMenuChoices)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcarmo/gi/internal/toolargs"
 	"github.com/rcarmo/gi/internal/tools"
 	goai "github.com/rcarmo/go-ai"
 )
@@ -105,9 +106,9 @@ func (s *Server) registerFileOpenTool() {
 		return
 	}
 	err := s.turns.RegisterTool(tools.RegisteredTool{Name: "open_workspace_file", Description: "Open an existing workspace file in the current browser editor tab or popout; waits up to 15 seconds for the browser outcome.", Kind: "read-only", Weight: "lightweight", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"target":{"type":"string","enum":["tab","popout"]},"label":{"type":"string"}},"required":["path"],"additionalProperties":false}`), Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-		path, _ := call.Arguments["path"].(string)
-		target, _ := call.Arguments["target"].(string)
-		label, _ := call.Arguments["label"].(string)
+		path, _ := toolargs.Object(call.Arguments)["path"].(string)
+		target, _ := toolargs.Object(call.Arguments)["target"].(string)
+		label, _ := toolargs.Object(call.Arguments)["label"].(string)
 		result, err := s.requestFileOpen(ctx, rt.SessionID, path, target, label)
 		if err != nil {
 			return "", err

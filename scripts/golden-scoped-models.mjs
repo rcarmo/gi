@@ -5,12 +5,12 @@
 //   bun scripts/golden-scoped-models.mjs [node_modules dir]
 import { existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { requirePi150, goldenPath } from './pi-reference.mjs';
+import { requirePiReference, goldenPath } from './pi-reference.mjs';
 
 const candidates = [process.argv[2], `${homedir()}/.bun/install/global/node_modules`, "/workspace/.cache/pi-ref/node_modules"];
 const root = candidates.find((dir) => dir && existsSync(`${dir}/@earendil-works/pi-coding-agent/dist/index.js`));
 if (!root) throw new Error("pi-coding-agent not found");
-requirePi150(root, ['@earendil-works/pi-tui', '@earendil-works/pi-coding-agent']);
+requirePiReference(root, ['@earendil-works/pi-tui', '@earendil-works/pi-coding-agent']);
 const agent = `${root}/@earendil-works/pi-coding-agent/dist`;
 const { initTheme } = await import(`${agent}/modes/interactive/theme/theme.js`);
 const { ScopedModelsSelectorComponent } = await import(`${agent}/modes/interactive/components/scoped-models-selector.js`);

@@ -829,7 +829,7 @@ func (s *Server) handleSessionFork(w http.ResponseWriter, r *http.Request, sessi
 	if title == "" && agentID != "" {
 		title = "@" + agentID
 	}
-	cloned, err := s.store.CloneSession(r.Context(), sessionID, store.NowID("session"), title, agentID)
+	cloned, err := s.turns.CloneSession(r.Context(), sessionID, store.NowID("session"), title, agentID, "")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return

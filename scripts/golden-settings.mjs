@@ -2,21 +2,15 @@
 // pi-tui's SettingsList inside Pi's selector borders, with Pi's items for
 // the settings gi implements, rendered as plain text after each key.
 //   bun scripts/golden-settings.mjs [node_modules dir]
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { writeFileSync } from "node:fs";
+import { goldenPath, requirePiReference } from "./pi-reference.mjs";
 
-const candidates = [process.argv[2], `${homedir()}/.bun/install/global/node_modules`, "/workspace/.cache/pi-ref/node_modules"];
-const root = candidates.find((dir) => dir && existsSync(`${dir}/@earendil-works/pi-coding-agent/dist/index.js`));
-if (!root) throw new Error("pi-coding-agent not found");
+const root = process.argv[2];
+if (!root) throw new Error("Pass the pinned Pi node_modules directory");
+requirePiReference(root, ["@earendil-works/pi-tui", "@earendil-works/pi-coding-agent"]);
 const agent = `${root}/@earendil-works/pi-coding-agent/dist`;
-// ThemeSubmenu is module-private: load a copy of settings-selector.js that
-// exports it, next to it for its relative imports. Bun caches directory
-// listings, so the copy is written before anything loads from its directory.
-const selectorPath = `${agent}/modes/interactive/components/settings-selector.js`;
-const copy = selectorPath.replace(/\.js$/, `.golden-${process.pid}.js`);
-writeFileSync(copy, `${readFileSync(selectorPath, "utf8")}\nexport { ThemeSubmenu };\n`);
-process.on("exit", () => rmSync(copy, { force: true }));
-const { ThemeSubmenu } = await import(copy);
+const { SettingsSelectorComponent } = await import(`${agent}/modes/interactive/components/settings-selector.js`);
+const { SETTINGS_DEFAULTS } = await import(`${agent}/core/settings-defaults.js`);
 const { initTheme, getSettingsListTheme } = await import(`${agent}/modes/interactive/theme/theme.js`);
 const { DynamicBorder } = await import(`${agent}/modes/interactive/components/dynamic-border.js`);
 const { KeybindingsManager } = await import(`${agent}/core/keybindings.js`);
@@ -26,21 +20,31 @@ tui.setKeybindings(new KeybindingsManager());
 const availableThemes = ["system", "dark", "light", "ocean"];
 
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").replace(/\x1b_[^\x07]*\x07/g, "");
-// Pi's items (settings-selector.js) for the settings gi has, in Pi's order.
-// The theme submenu records its previews.
+// Read the items, order, descriptions and submenus from the published selector,
+// then omit the settings Gi has not implemented from this comparison.
+const implemented = new Set([
+	"autocompact", "editor-padding", "output-padding", "autocomplete-max-visible", "terminal-progress", "steering-mode", "follow-up-mode", "default-project-trust", "double-escape-action", "fullscreen-exit-output", "fullscreen-scrollbar", "fullscreen-copy-on-select",
+	"hide-thinking", "quiet-startup", "tree-filter-mode", "tui-mode",
+	"fullscreen-wheel-scroll-lines", "theme",
+]);
 let previews = [];
-const items = (theme = "system") => [
-	{ id: "autocompact", label: "Auto-compact", description: "Automatically compact context when it gets too large", currentValue: "true", values: ["true", "false"] },
-	{ id: "hide-thinking", label: "Hide thinking", description: "Hide thinking blocks in assistant responses", currentValue: "false", values: ["true", "false"] },
-	{ id: "quiet-startup", label: "Quiet startup", description: "Disable verbose printing at startup (header: keep only the startup header)", currentValue: "false", values: ["true", "header", "false"] },
-	{ id: "tree-filter-mode", label: "Tree filter mode", description: "Default filter when opening /tree", currentValue: "default", values: ["default", "no-tools", "user-only", "labeled-only", "all"] },
-	{ id: "tui-mode", label: "TUI mode", description: "Interface layout; regular mode uses the terminal's normal scrollback", currentValue: "fullscreen", values: ["regular", "fullscreen"] },
-	{ id: "fullscreen-wheel-scroll-lines", label: "Fullscreen wheel scrolling", description: "Lines per mouse-wheel event in fullscreen mode; 'auto' speeds up fast wheel spins where the terminal does not", currentValue: "auto", values: ["auto", "1", "2", "3", "5", "10"] },
-	{ id: "theme", label: "Theme", description: "Color theme for the interface", currentValue: theme, submenu: (currentValue, done) => new ThemeSubmenu(currentValue, "dark", availableThemes, { onThemePreview: (name) => previews.push(name) }, done) },
-];
+const items = (theme = "system") => {
+	const selector = new SettingsSelectorComponent({
+		...SETTINGS_DEFAULTS,
+		autoCompact: true,
+		availableDefaultModels: [],
+		currentTheme: theme,
+		terminalTheme: "dark",
+		availableThemes,
+	}, { onThemePreview: (name) => previews.push(name) });
+	return selector.settingsList.items.filter((item) => implemented.has(item.id));
+};
 const keys = { up: "\x1b[A", down: "\x1b[B", enter: "\r", space: " ", backspace: "\x7f", esc: "\x1b" };
 const scenarios = {
-	cycle: ["enter", "down", "space", "down", "enter", "enter", "up", "up", "up", "enter", "down", "down", "down", "down", "enter"],
+	"editor-padding": [["type", "editor padding"], "enter", "enter"],
+	"output-padding": [["type", "output padding"], "enter", "enter"],
+	"autocomplete-max-visible": [["type", "autocomplete"], "enter", "enter"],
+	cycle: ["enter", "down", "down", "down", "down", "space", "down", "enter", "enter", "up", "up", "up", "up", "up", "up", "enter", "down", "down", "down", "down", "down", "down", "down", "enter"],
 	search: [["type", "wheel"], "space", "enter", "backspace", "backspace", "backspace", "backspace", "backspace", ["type", "zzz"], "backspace", "backspace", "backspace", "down"],
 	// The theme submenu: previews while moving, Enter saves, Escape restores.
 	"theme-single": ["up", "enter", "down", "down", "down", "up", "enter"],
@@ -67,4 +71,4 @@ for (const width of [80, 50]) {
 		(out[name] ??= { steps, widths: {} }).widths[width] = states;
 	}
 }
-writeFileSync("internal/tui/testdata/pi-settings.json", JSON.stringify(out, null, 1) + "\n");
+writeFileSync(goldenPath("pi-settings.json"), JSON.stringify(out, null, 1) + "\n");

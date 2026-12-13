@@ -243,6 +243,7 @@ func (c *chatTUI) renderRegular(app *gotui.App) *gotui.Element {
 	}
 	c.ensureInput()
 	c.input.width = w
+	c.input.paddingX = c.cfg.EditorPaddingX
 	c.input.suspended = c.modelMenuOpen
 	footer := c.footerLines(w)
 	queue := c.pendingDockLines(w, h)

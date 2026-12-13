@@ -88,3 +88,19 @@ func TestPiBashExecutionBlock(t *testing.T) {
 type exitErr struct{}
 
 func (*exitErr) Error() string { return "exit status 1" }
+
+func TestOutputPaddingChangesExistingTranscriptBlocks(t *testing.T) {
+	c := &chatTUI{outputWidth: 40}
+	for _, kind := range []string{"user", "assistant", "tool", "bash", "compact"} {
+		t.Run(kind, func(t *testing.T) {
+			meta := transcriptBlockMeta{Key: kind, Kind: kind, Title: "$ false", Status: "ok"}
+			c.setOutputPadding(false)
+			_, padded, _ := renderToolForTest(t, c, meta, []string{"padding probe"}, 40)
+			c.setOutputPadding(true)
+			_, unpadded, _ := renderToolForTest(t, c, meta, []string{"padding probe"}, 40)
+			if !strings.Contains(padded, "\n padding probe") || !strings.Contains(unpadded, "\npadding probe") {
+				t.Fatalf("pad should shift the same output exactly one column:\npadded %q\nunpadded %q", padded, unpadded)
+			}
+		})
+	}
+}

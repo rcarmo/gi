@@ -12,6 +12,7 @@ import (
 type multilineInput struct {
 	app              *gotui.App
 	width            int
+	paddingX         int
 	maxLines         int // zero leaves standalone inputs unbounded
 	scrollRow        int
 	totalRows        int
@@ -125,99 +126,82 @@ func (m *multilineInput) KeyMap() gotui.KeyMap {
 	if m.suspended {
 		return nil
 	}
-	// Pi's tui.editor bindings. reset runs an action that ends kill/yank/
-	// typing sequences; keep one that manages lastAction itself. Any key
-	// but a printable one cancels a pending jump.
 	reset := func(fn func()) func(gotui.KeyEvent) {
 		return func(gotui.KeyEvent) { m.jumpMode, m.lastAction = "", ""; fn() }
 	}
 	keep := func(fn func()) func(gotui.KeyEvent) {
 		return func(gotui.KeyEvent) { m.jumpMode = ""; fn() }
 	}
-	undoKey, _ := defaultPiKeys.undo()
-	followUpKey, _ := defaultPiKeys.followUp()
-	dequeueKey, _ := defaultPiKeys.dequeue()
-	return gotui.KeyMap{
-		gotui.OnFocused(gotui.AnyRune, m.insertRune),
-		gotui.OnFocused(gotui.KeyBackspace, reset(m.backspace)),
-		gotui.OnFocused(gotui.KeyDelete, reset(m.delete)),
-		gotui.OnFocused(gotui.KeyLeft, reset(m.moveLeft)),
-		gotui.OnFocused(gotui.KeyCtrlB, reset(m.moveLeft)),
-		gotui.OnFocused(gotui.KeyRight, reset(m.moveRight)),
-		gotui.OnFocused(gotui.KeyCtrlF, reset(m.moveRight)),
-		gotui.OnFocused(gotui.KeyLeft.Alt(), reset(m.moveWordLeft)),
-		gotui.OnFocused(gotui.KeyLeft.Ctrl(), reset(m.moveWordLeft)),
-		gotui.OnFocused(gotui.Rune('b').Alt(), reset(m.moveWordLeft)),
-		gotui.OnFocused(gotui.KeyRight.Alt(), reset(m.moveWordRight)),
-		gotui.OnFocused(gotui.KeyRight.Ctrl(), reset(m.moveWordRight)),
-		gotui.OnFocused(gotui.Rune('f').Alt(), reset(m.moveWordRight)),
-		gotui.OnFocused(gotui.KeyHome, reset(m.moveHome)),
-		gotui.OnFocused(gotui.KeyEnd, reset(m.moveEnd)),
-		// Pi 1.1.0 reserves Ctrl+Home/End for the fullscreen viewport;
-		// they never move the editor cursor, including in regular mode.
-		gotui.OnFocused(gotui.KeyHome.Ctrl(), reset(func() {
-			if m.onTranscriptTop != nil {
-				m.onTranscriptTop()
-			}
-		})),
-		gotui.OnFocused(gotui.KeyEnd.Ctrl(), reset(func() {
-			if m.onTranscriptEnd != nil {
-				m.onTranscriptEnd()
-			}
-		})),
-		gotui.OnFocused(gotui.KeyCtrlA, reset(m.moveHome)),
-		gotui.OnFocused(gotui.KeyCtrlE, reset(m.moveEnd)),
-		gotui.OnFocused(gotui.KeyCtrlU, keep(m.deleteToLineStart)),
-		gotui.OnFocused(gotui.KeyCtrlK, keep(m.deleteToLineEnd)),
-		gotui.OnFocused(gotui.KeyCtrlW, keep(m.deleteWordBackward)),
-		gotui.OnFocused(gotui.KeyBackspace.Alt(), keep(m.deleteWordBackward)),
-		gotui.OnFocused(gotui.Rune('d').Alt(), keep(m.deleteWordForward)),
-		gotui.OnFocused(gotui.KeyDelete.Alt(), keep(m.deleteWordForward)),
-		gotui.OnFocused(undoKey, reset(m.undo)),
-		gotui.OnFocused(gotui.KeyCtrlY, keep(m.yank)),
-		gotui.OnFocused(gotui.Rune('y').Alt(), keep(m.yankPop)),
-		gotui.OnFocused(gotui.Rune(']').Ctrl(), func(gotui.KeyEvent) { m.toggleJump("forward") }),
-		gotui.OnFocused(gotui.Rune(']').Ctrl().Alt(), func(gotui.KeyEvent) { m.toggleJump("backward") }),
-		gotui.OnFocused(gotui.KeyTab, func(ke gotui.KeyEvent) {
-			if m.interceptKey != nil && m.interceptKey(gotui.KeyTab) {
-				return
-			}
-			m.complete()
-		}),
-		gotui.OnFocused(gotui.KeyEnter, func(ke gotui.KeyEvent) {
-			if m.interceptKey != nil && m.interceptKey(gotui.KeyEnter) {
-				return
-			}
-			m.enter(ke)
-		}),
-		gotui.OnFocused(gotui.KeyEnter.Shift(), m.enter),
-		gotui.OnFocused(gotui.KeyCtrlJ, func(ke gotui.KeyEvent) {
-			if m.onNewline != nil {
-				m.onNewline()
-			} else {
-				m.insertLiteral('\n')
-			}
-		}),
-		gotui.OnFocused(followUpKey, func(gotui.KeyEvent) { m.enter(gotui.KeyEvent{Key: gotui.KeyEnter, Mod: gotui.ModAlt}) }),
-		gotui.OnFocused(dequeueKey, func(ke gotui.KeyEvent) {
-			m.jumpMode, m.lastAction = "", ""
-			if m.onRestoreQueued != nil {
-				m.onRestoreQueued()
-			}
-		}),
-		gotui.OnFocused(gotui.KeyEscape, func(_ gotui.KeyEvent) {
-			m.jumpMode, m.lastAction = "", ""
-			if m.interceptKey != nil && m.interceptKey(gotui.KeyEscape) {
-				return
-			}
-			if m.onEscape != nil {
-				m.onEscape()
-			}
-			// Pi's editor retains focus after an idle Escape. Selection and
-			// compaction handlers may consume the key, but no fallback blurs
-			// the composer or discards its draft.
-		}),
+	bindings := gotui.KeyMap{gotui.OnFocused(gotui.AnyRune, m.insertRune)}
+	add := func(action string, handler func(gotui.KeyEvent), fallback ...gotui.KeyMatcher) {
+		bindings = append(bindings, defaultPiKeys.actionBindings(action, handler, fallback...)...)
 	}
+	add("tui.editor.cursorLeft", reset(m.moveLeft), gotui.KeyLeft, gotui.KeyCtrlB)
+	add("tui.editor.cursorRight", reset(m.moveRight), gotui.KeyRight, gotui.KeyCtrlF)
+	add("tui.editor.cursorWordLeft", reset(m.moveWordLeft), gotui.KeyLeft.Alt(), gotui.KeyLeft.Ctrl(), gotui.Rune('b').Alt())
+	add("tui.editor.cursorWordRight", reset(m.moveWordRight), gotui.KeyRight.Alt(), gotui.KeyRight.Ctrl(), gotui.Rune('f').Alt())
+	add("tui.editor.cursorLineStart", reset(m.moveHome), gotui.KeyHome, gotui.KeyCtrlA)
+	add("tui.editor.cursorLineEnd", reset(m.moveEnd), gotui.KeyEnd, gotui.KeyCtrlE)
+	add("tui.altScreen.pageToTop", reset(func() {
+		if m.onTranscriptTop != nil {
+			m.onTranscriptTop()
+		}
+	}), gotui.KeyHome.Ctrl())
+	add("tui.altScreen.pageToBottom", reset(func() {
+		if m.onTranscriptEnd != nil {
+			m.onTranscriptEnd()
+		}
+	}), gotui.KeyEnd.Ctrl())
+	add("tui.editor.deleteCharBackward", reset(m.backspace), gotui.KeyBackspace, gotui.KeyBackspace.Shift())
+	add("tui.editor.deleteCharForward", reset(m.delete), gotui.KeyDelete, gotui.KeyDelete.Shift())
+	add("tui.editor.deleteToLineStart", keep(m.deleteToLineStart), gotui.KeyCtrlU)
+	add("tui.editor.deleteToLineEnd", keep(m.deleteToLineEnd), gotui.KeyCtrlK)
+	add("tui.editor.deleteWordBackward", keep(m.deleteWordBackward), gotui.KeyCtrlW, gotui.KeyBackspace.Alt())
+	add("tui.editor.deleteWordForward", keep(m.deleteWordForward), gotui.Rune('d').Alt(), gotui.KeyDelete.Alt())
+	undo, _ := defaultPiKeys.undo()
+	add("tui.editor.undo", reset(m.undo), undo)
+	add("tui.editor.yank", keep(m.yank), gotui.KeyCtrlY)
+	add("tui.editor.yankPop", keep(m.yankPop), gotui.Rune('y').Alt())
+	add("tui.editor.jumpForward", func(gotui.KeyEvent) { m.toggleJump("forward") }, gotui.Rune(']').Ctrl())
+	add("tui.editor.jumpBackward", func(gotui.KeyEvent) { m.toggleJump("backward") }, gotui.Rune(']').Ctrl().Alt())
+	add("tui.input.tab", func(gotui.KeyEvent) {
+		if m.interceptKey != nil && m.interceptKey(gotui.KeyTab) {
+			return
+		}
+		m.complete()
+	}, gotui.KeyTab)
+	add("tui.input.submit", func(ke gotui.KeyEvent) {
+		if m.interceptKey != nil && m.interceptKey(gotui.KeyEnter) {
+			return
+		}
+		m.enter(ke)
+	}, gotui.KeyEnter)
+	add("tui.input.newLine", func(ke gotui.KeyEvent) {
+		if m.onNewline != nil {
+			m.onNewline()
+		} else {
+			m.insertLiteral('\n')
+		}
+	}, gotui.KeyEnter.Shift(), gotui.KeyCtrlJ)
+	followUp, _ := defaultPiKeys.followUp()
+	add("app.message.followUp", func(gotui.KeyEvent) { m.enter(gotui.KeyEvent{Key: gotui.KeyEnter, Mod: gotui.ModAlt}) }, followUp)
+	dequeue, _ := defaultPiKeys.dequeue()
+	add("app.message.dequeue", func(gotui.KeyEvent) {
+		m.jumpMode, m.lastAction = "", ""
+		if m.onRestoreQueued != nil {
+			m.onRestoreQueued()
+		}
+	}, dequeue)
+	add("tui.select.cancel", func(gotui.KeyEvent) {
+		m.jumpMode, m.lastAction = "", ""
+		if m.interceptKey != nil && m.interceptKey(gotui.KeyEscape) {
+			return
+		}
+		if m.onEscape != nil {
+			m.onEscape()
+		}
+	}, gotui.KeyEscape)
+	return bindings
 }
 
 func (m *multilineInput) Render(app *gotui.App) *gotui.Element {
@@ -240,9 +224,12 @@ func (m *multilineInput) Render(app *gotui.App) *gotui.Element {
 		gotui.WithFocusable(!m.suspended),
 		gotui.WithAutoFocus(m.autoFocus && !m.suspended),
 		gotui.WithBorder(m.border),
+		// Reserve only the left margin in layout. Pi reuses the first cell
+		// of the right margin for the cursor at the end of a full line.
+		gotui.WithPaddingTRBL(0, 0, 0, editorPaddingForWidth(m.innerWidth(), m.paddingX)),
 	)
-	root.SetOnFocus(func(e *gotui.Element) { m.Focus() })
-	root.SetOnBlur(func(e *gotui.Element) { m.Blur() })
+	root.SetOnFocus(m.Focus)
+	root.SetOnBlur(m.Blur)
 	for _, line := range lines {
 		style := m.textStyle
 		// The empty editor is just Pi's reverse-video cursor cell, not dim text.
@@ -304,18 +291,28 @@ type editorLayoutCache struct {
 	cursorRow int
 }
 
-// editorLayoutWidth mirrors Pi's Editor with paddingX 0: one column is
-// reserved so a cursor at the end of a full row still fits.
-func editorLayoutWidth(width int) int {
-	return max(1, width-1)
+func editorPaddingForWidth(width, padding int) int {
+	return min(padding, max(0, (width-1)/2))
+}
+
+func (m *multilineInput) innerWidth() int {
+	if m.border != gotui.BorderNone {
+		return m.width - 2
+	}
+	return m.width
+}
+
+func (m *multilineInput) layoutWidth() int {
+	width := m.innerWidth()
+	padding := editorPaddingForWidth(width, m.paddingX)
+	if padding == 0 {
+		return max(1, width-1) // Reserve a cell for the cursor.
+	}
+	return max(1, width-2*padding)
 }
 
 func (m *multilineInput) renderLines() []renderedLine {
-	visibleWidth := m.width
-	if m.border != gotui.BorderNone {
-		visibleWidth -= 2
-	}
-	visibleWidth = editorLayoutWidth(visibleWidth)
+	visibleWidth := m.layoutWidth()
 	key := editorLayoutKey{text: m.text, width: visibleWidth, cursor: m.cursorPos, focused: m.focused}
 	if m.text == "" {
 		m.layoutCache = nil
@@ -591,11 +588,7 @@ func (m *multilineInput) moveRight() {
 // moveVertical moves between wrapped editor rows. At a boundary the caller
 // may recall history instead. Cursor offsets stay on grapheme boundaries.
 func (m *multilineInput) moveVertical(delta int) bool {
-	width := m.width
-	if m.border != gotui.BorderNone {
-		width -= 2
-	}
-	width = editorLayoutWidth(width)
+	width := m.layoutWidth()
 	type stop struct{ position, column int }
 	var rows [][]stop
 	var logical []editorGrapheme

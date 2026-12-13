@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 	_ "github.com/rcarmo/go-ai/inference/provider/anthropic"
 	_ "github.com/rcarmo/go-ai/inference/provider/openai"
@@ -872,7 +873,7 @@ func streamOpenCodeZen(ctx context.Context, model *goai.Model, convCtx *goai.Con
 		} else {
 			call.Arguments, call.ArgumentsError = completedCompatToolArguments("")
 		}
-		msg.Content = append(msg.Content, goai.ContentBlock{Type: "toolCall", ID: call.ID, Name: call.Name, Arguments: call.Arguments, ArgumentsError: call.ArgumentsError})
+		msg.Content = append(msg.Content, toolargs.Block(*call))
 		if broadcast != nil {
 			broadcast(map[string]any{"type": "tool_call_end", "name": call.Name, "id": call.ID})
 		}
@@ -950,7 +951,7 @@ func openAICompatMessages(convCtx *goai.Context) ([]map[string]any, error) {
 		if role == "assistant" {
 			var wireCalls []any
 			for _, call := range goai.GetToolCalls(&msg) {
-				args := call.Arguments
+				args := toolargs.Object(call.Arguments)
 				if args == nil {
 					args = map[string]any{}
 				}

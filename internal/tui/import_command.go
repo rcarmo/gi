@@ -70,6 +70,11 @@ func (c *chatTUI) importSession(path string) []string {
 		}
 		return []string{fmt.Sprintf("error: Failed to import session: %v", err)}
 	}
+	if c.engine != nil {
+		if err := c.engine.ImportSessionContext(ctx, sess); err != nil {
+			return []string{fmt.Sprintf("error: Failed to seed durable session: %v", err)}
+		}
+	}
 	c.switchSession(sess.ID)
 	return []string{"sys: Session imported from: " + path}
 }

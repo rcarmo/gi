@@ -36,7 +36,7 @@ func TestPreparedToolReplayUsesBothPoliciesAndSavedArguments(t *testing.T) {
 			if got := preparedToolReplaySafe(saved, current); got != want {
 				t.Fatalf("replay=%v want %v", got, want)
 			}
-			if saved.Prepared.Arguments["n"] != "already prepared" {
+			if saved.Prepared.Arguments.(map[string]any)["n"] != "already prepared" {
 				t.Fatal("prepared argument changed")
 			}
 		})

@@ -134,19 +134,33 @@ func TestSettingsMenuAppliesAndSaves(t *testing.T) {
 	if c.modelMenuKind != "settings" {
 		t.Fatalf("menu: %q", c.modelMenuKind)
 	}
-	press := func(names ...string) {
-		for _, n := range names {
-			pressMenuKey(t, c.KeyMap(), settingsKeyEvents[n])
-		}
+	for id, value := range map[string]string{
+		"autocompact": "false", "editor-padding": "1", "output-padding": "0",
+		"autocomplete-max-visible": "7", "terminal-progress": "true", "hide-thinking": "true", "quiet-startup": "header",
+		"tree-filter-mode": "no-tools", "fullscreen-wheel-scroll-lines": "1",
+		"steering-mode": "all", "follow-up-mode": "all", "double-escape-action": "fork", "default-project-trust": "Never trust", "fullscreen-exit-output": "resume-hint", "fullscreen-scrollbar": "always", "fullscreen-copy-on-select": "false",
+	} {
+		c.applySetting(id, value)
 	}
-	press("enter", "down", "enter", "down", "enter", "enter", "down", "enter", "down", "down", "enter")
+	if c.cfg.EditorPaddingX != 1 || !c.cfg.DisableOutputPadding || c.cfg.AutocompleteMaxVisible != 7 {
+		t.Fatalf("not applied: editor padding %d, output unpadded %v, autocomplete rows %d", c.cfg.EditorPaddingX, c.cfg.DisableOutputPadding, c.cfg.AutocompleteMaxVisible)
+	}
 	if c.engine.CompactionPolicy().Enabled || !c.cfg.HideThinkingBlock || c.cfg.QuietStartup != "header" || c.cfg.TreeFilterMode != "no-tools" || c.cfg.TUIWheelScrollLines != 1 {
 		t.Fatalf("not applied: compact %v hide %v quiet %q tree %q wheel %d", c.engine.CompactionPolicy().Enabled, c.cfg.HideThinkingBlock, c.cfg.QuietStartup, c.cfg.TreeFilterMode, c.cfg.TUIWheelScrollLines)
 	}
-	raw, _ := os.ReadFile(filepath.Join(c.cfg.WorkspaceRoot, ".pi", "settings.json"))
+	raw, err := os.ReadFile(filepath.Join(c.cfg.WorkspaceRoot, ".pi", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var saved map[string]any
-	_ = json.Unmarshal(raw, &saved)
-	if saved["compaction"].(map[string]any)["enabled"] != false || saved["hideThinkingBlock"] != true || saved["quietStartup"] != "header" || saved["treeFilterMode"] != "no-tools" || saved["fullscreenWheelScrollLines"] != float64(1) {
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved["editorPaddingX"] != float64(1) || saved["outputPad"] != float64(0) || saved["autocompleteMaxVisible"] != float64(7) || saved["terminal"].(map[string]any)["showTerminalProgress"] != true || saved["steeringMode"] != "all" || saved["followUpMode"] != "all" || saved["doubleEscapeAction"] != "fork" || saved["defaultProjectTrust"] != "never" || saved["fullscreenExitOutput"] != "resume-hint" || saved["fullscreenScrollbar"] != "always" || saved["fullscreenCopyOnSelect"] != false {
+		t.Fatalf("editor, queue and layout values not saved: %s", raw)
+	}
+	compaction, _ := saved["compaction"].(map[string]any)
+	if compaction["enabled"] != false || saved["hideThinkingBlock"] != true || saved["quietStartup"] != "header" || saved["treeFilterMode"] != "no-tools" || saved["fullscreenWheelScrollLines"] != float64(1) {
 		t.Fatalf("saved: %s", raw)
 	}
 	pressMenuKey(t, c.KeyMap(), gotui.KeyEvent{Key: gotui.KeyEscape})

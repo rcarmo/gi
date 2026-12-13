@@ -1160,7 +1160,7 @@ func TestBashBlockPreviewTailAndExpand(t *testing.T) {
 	}
 }
 
-func TestOnSubmitBangShortcutSendsShellRequestToModel(t *testing.T) {
+func TestOnSubmitBangShortcutExecutesLocally(t *testing.T) {
 	s, err := store.Open("file::memory:?cache=shared")
 	if err != nil {
 		t.Fatal(err)
@@ -1172,9 +1172,16 @@ func TestOnSubmitBangShortcutSendsShellRequestToModel(t *testing.T) {
 	c := &chatTUI{store: s, engine: turn.New(s), sessionID: "session_bang", cfg: config.RuntimeConfig{AssistantName: "Neo", DefaultModel: "bootstrap"}, running: true, draftLineIndex: -1, transcriptRef: gotui.NewRef()}
 	c.input = newMultilineInput(80, "", c.onSubmit, nil)
 	c.onSubmit("!pwd")
-	joined := strings.Join(c.transcript, "\n")
-	if !strings.Contains(joined, "you [queued]: Run this shell command and summarize the result: pwd") {
-		t.Fatalf("bang shortcut did not transform to model request:\n%s", joined)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		joined := strings.Join(c.transcript, "\n")
+		if strings.Contains(joined, "internal/tui") && !strings.Contains(joined, "Run this shell command") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("bang shortcut did not execute locally:\n%s", joined)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

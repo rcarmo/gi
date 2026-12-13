@@ -11,6 +11,7 @@ import (
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/rtk"
 	"github.com/rcarmo/gi/internal/store"
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 )
 
@@ -35,8 +36,8 @@ func ScriptWithPayload(engine, name string, payload map[string]any, script strin
 }
 
 func ExecuteWrite(ctx context.Context, cfg config.RuntimeConfig, s *store.Store, call goai.ToolCall) (string, error) {
-	path, _ := call.Arguments["path"].(string)
-	content, _ := call.Arguments["content"].(string)
+	path, _ := toolargs.Object(call.Arguments)["path"].(string)
+	content, _ := toolargs.Object(call.Arguments)["content"].(string)
 	if path == "" {
 		return "", fmt.Errorf("write: path is required")
 	}
@@ -47,12 +48,12 @@ func ExecuteWrite(ctx context.Context, cfg config.RuntimeConfig, s *store.Store,
 }
 
 func ExecuteRTK(ctx context.Context, workspaceRoot string, call goai.ToolCall) (string, error) {
-	command, _ := call.Arguments["command"].(string)
+	command, _ := toolargs.Object(call.Arguments)["command"].(string)
 	if command == "" {
 		return "", fmt.Errorf("rtk: command is required")
 	}
-	filterOnly, _ := call.Arguments["filter_only"].(bool)
-	output, _ := call.Arguments["output"].(string)
+	filterOnly, _ := toolargs.Object(call.Arguments)["filter_only"].(bool)
+	output, _ := toolargs.Object(call.Arguments)["output"].(string)
 	var err error
 	if !filterOnly {
 		cmd := exec.CommandContext(ctx, "sh", "-c", command)
@@ -92,7 +93,7 @@ type ShellPreparer func(ctx context.Context, command string) (PreparedShell, err
 // ExecuteShellPrepared runs the shell tool's command after prepare (nil for
 // none) in the detected shell.
 func ExecuteShellPrepared(ctx context.Context, workspaceRoot string, call goai.ToolCall, onOutput func(string) error, prepare ShellPreparer) (string, error) {
-	command, _ := call.Arguments["command"].(string)
+	command, _ := toolargs.Object(call.Arguments)["command"].(string)
 	if command == "" {
 		return "", fmt.Errorf("shell: command is required")
 	}

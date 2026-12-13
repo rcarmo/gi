@@ -65,7 +65,7 @@ func TestToolBatchProcessHelper(t *testing.T) {
 		select {}
 	}
 	if err = e.RegisterTool(tools.RegisteredTool{Name: "batch-effect", Parameters: json.RawMessage(batchTestSchema), ReplaySafe: os.Getenv("GI_TOOL_BATCH_SAFE") == "true", Executor: func(_ context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-		value := fmt.Sprint(call.Arguments["value"])
+		value := fmt.Sprint(call.Arguments.(map[string]any)["value"])
 		prefix := "old:"
 		if recovering {
 			prefix = "retry:"
@@ -102,7 +102,7 @@ func TestToolBatchProcessHelper(t *testing.T) {
 			if name == HookToolCall {
 				call := *req.ToolCall
 				call.ID = "prepared-" + call.ID
-				call.Arguments["value"] = "prepared-" + fmt.Sprint(call.Arguments["value"])
+				call.Arguments.(map[string]any)["value"] = "prepared-" + fmt.Sprint(call.Arguments.(map[string]any)["value"])
 				return HookResponse{ToolCall: &call}, nil
 			}
 			if name == HookToolResult {
@@ -319,16 +319,16 @@ func TestToolBatchSurvivesKilledOwner(t *testing.T) {
 				if secondSettled {
 					t.Error("settled batch executed again")
 				}
-				value := fmt.Sprint(call.Arguments["value"])
+				value := fmt.Sprint(call.Arguments.(map[string]any)["value"])
 				if value == "prepared-one" || value == "prepared-two" && !tc.replay {
 					t.Error("settled/unsafe callback replayed", call)
 				}
-				if call.ID != "prepared-"+strings.TrimPrefix(value, "prepared-") || fmt.Sprint(call.Arguments["nonce"]) != "9007199254740993" {
+				if call.ID != "prepared-"+strings.TrimPrefix(value, "prepared-") || fmt.Sprint(call.Arguments.(map[string]any)["nonce"]) != "9007199254740993" {
 					t.Error("prepared identity/number changed", call)
 				}
 				if value == "prepared-two" {
 					if tc.schemaChanged {
-						if _, exists := call.Arguments["fresh"]; exists {
+						if _, exists := call.Arguments.(map[string]any)["fresh"]; exists {
 							t.Error("replacement schema changed prepared arguments", call)
 						}
 					}
@@ -365,9 +365,9 @@ func TestToolBatchSurvivesKilledOwner(t *testing.T) {
 					if name == HookToolCall {
 						call := *req.ToolCall
 						call.ID = "prepared-three"
-						call.Arguments["value"] = "prepared-three"
+						call.Arguments.(map[string]any)["value"] = "prepared-three"
 						if tc.schemaChanged {
-							call.Arguments["fresh"] = true
+							call.Arguments.(map[string]any)["fresh"] = true
 						}
 						return HookResponse{ToolCall: &call}, nil
 					}

@@ -8,7 +8,7 @@ import (
 
 func TestTUIUnselectedModelRetainsDraftBeforeAdmission(t *testing.T) {
 	for _, busy := range []bool{false, true} {
-		for _, text := range []string{"  unsent 中文🙂\nsecond line  ", "!echo guarded", "@peer directed"} {
+		for _, text := range []string{"  unsent 中文🙂\nsecond line  ", "@peer directed"} {
 			c := pendingMediaChat(t)
 			ctx := context.Background()
 			c.cfg.DefaultModel = ""

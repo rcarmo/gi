@@ -9,6 +9,7 @@ package tui
 // UpdateEvent executes the queued closure.
 // Returns true if the event was consumed.
 func (a *App) Dispatch(event Event) bool {
+	a.hoverStale = true
 	switch e := event.(type) {
 	case TerminalReplyEvent:
 		if a.terminalReplyHandler != nil {
@@ -65,19 +66,32 @@ func (a *App) Dispatch(event Event) bool {
 		if !a.inAlternateScreen && a.inlineHeight > 0 {
 			e.Y -= a.inlineStartRow
 			if e.Y < 0 || e.Y >= a.inlineHeight {
+				a.dispatchMouseHover(e.X, e.Y, false)
 				return false
 			}
+		}
+		a.dispatchMouseHover(e.X, e.Y, true)
+		if e.Button == MouseLeft && e.Action == MousePress {
+			a.focusAt(e.X, e.Y)
 		}
 		// Component model: dispatch to MouseListener components first
 		if a.dispatchMouseToComponents(e) {
 			return true
 		}
-		// Element hit testing
-		if a.root == nil {
+		// Element hit testing: the event bubbles from the element under the
+		// pointer up to the hit scope, so a wheel over a row scrolls the
+		// nearest scrollable ancestor.
+		scope := a.hitScope()
+		if scope == nil {
 			return false
 		}
-		if target := a.root.ElementAtPoint(e.X, e.Y); target != nil {
-			return target.HandleEvent(e)
+		for el := scope.ElementAt(e.X, e.Y); el != nil; el = el.parent {
+			if el.HandleEvent(e) {
+				return true
+			}
+			if el == scope {
+				break
+			}
 		}
 		return false
 
@@ -98,6 +112,27 @@ func (a *App) Dispatch(event Event) bool {
 
 	// Unknown event types fall through to the focus manager.
 	return a.focus.Dispatch(event)
+}
+
+// focusAt focuses the nearest tab stop at or above the element under (x, y),
+// like a browser click. A click with no tab stop there leaves focus alone.
+func (a *App) focusAt(x, y int) {
+	scope := a.hitScope()
+	if scope == nil {
+		return
+	}
+	for el := scope.ElementAt(x, y); el != nil; el = el.parent {
+		if el.IsFocusable() && el.IsTabStop() {
+			// A modal that traps focus keeps clicks out, as it does Tab.
+			if a.focus.isInScope(el) {
+				a.focus.SetFocus(el)
+			}
+			return
+		}
+		if el == scope {
+			return
+		}
+	}
 }
 
 // dispatchMouseToComponents walks the component tree and dispatches a mouse

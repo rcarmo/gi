@@ -18,7 +18,7 @@ func codemodeTestEngine(t *testing.T) *Engine {
 	if err := e.tools.Register(tools.RegisteredTool{Name: "greet", Description: "Greets someone",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),
 		Executor: func(_ context.Context, _ tools.ToolRuntime, call goai.ToolCall) (string, error) {
-			return "hello " + call.Arguments["name"].(string), nil
+			return "hello " + call.Arguments.(map[string]any)["name"].(string), nil
 		}}); err != nil {
 		t.Fatal(err)
 	}

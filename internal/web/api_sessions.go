@@ -37,7 +37,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 			if title == "" && agentID != "" {
 				title = "@" + agentID
 			}
-			session, err := s.store.CloneSession(ctx, req.ForkFrom, id, title, agentID)
+			session, err := s.turns.CloneSession(ctx, req.ForkFrom, id, title, agentID, "")
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 				return

@@ -1,4 +1,4 @@
-// Package turn implements Gi's append-only turn engine.
+// Package turn coordinates Gi's application views and turn runtime.
 package turn
 
 import (
@@ -11,7 +11,10 @@ import (
 	"github.com/rcarmo/gi/internal/compaction"
 	"github.com/rcarmo/gi/internal/logutil"
 	giskills "github.com/rcarmo/gi/internal/skills"
+	"github.com/rcarmo/gi/internal/toolargs"
 	"github.com/rcarmo/gi/internal/tools"
+	"github.com/rcarmo/gi/internal/turnruntime"
+	"github.com/rcarmo/go-ai/durable"
 	"io"
 	"log"
 	"os"
@@ -40,6 +43,12 @@ import (
 )
 
 type Engine struct {
+	durableRegistry                   *durable.Registry
+	legacy                            *legacyFixtureRuntime
+	durableCodemode                   *durable.QuickJSSandbox
+	durable                           *turnruntime.Runtime
+	durableViewOnce                   sync.Once
+	durableViewErr                    error
 	store                             *store.Store
 	systemPrompt                      string
 	routeResolver                     *routing.RouteResolver
@@ -213,6 +222,10 @@ func NewWithSystemPrompt(s *store.Store, systemPrompt string) *Engine {
 }
 
 func NewWithRuntimeConfig(s *store.Store, cfg config.RuntimeConfig, systemPrompt string) *Engine {
+	return newProjectionEngine(s, cfg, systemPrompt, newLegacyFixtureRuntime())
+}
+
+func newProjectionEngine(s *store.Store, cfg config.RuntimeConfig, systemPrompt string, fixture *legacyFixtureRuntime) *Engine {
 	if strings.TrimSpace(cfg.DefaultModel) == "" {
 		cfg.DefaultModel = "bootstrap"
 	}
@@ -225,6 +238,7 @@ func NewWithRuntimeConfig(s *store.Store, cfg config.RuntimeConfig, systemPrompt
 	cfg.Hooks = applyHookDefaultsCompat(cfg.Hooks)
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	e := &Engine{
+		legacy:            fixture,
 		store:             s,
 		systemPrompt:      systemPrompt,
 		routeResolver:     routing.NewRouteResolver(cfg.Agents, cfg.Session),
@@ -304,9 +318,27 @@ func (e *Engine) recordExtension(info ExtensionInfo) {
 	})
 }
 
-func (e *Engine) RegisterTool(tool tools.RegisteredTool) error { return e.tools.Register(tool) }
-func (e *Engine) SetActiveTools(names []string) error          { return e.tools.SetActive(names) }
-func (e *Engine) ActiveTools() []string                        { return e.tools.ActiveNames() }
+func (e *Engine) RegisterTool(tool tools.RegisteredTool) error {
+	before, existed := e.tools.GetRegistered(tool.Name)
+	if err := e.tools.Register(tool); err != nil {
+		return err
+	}
+	if e.durableRegistry == nil {
+		return nil
+	}
+	registered, _ := e.tools.GetRegistered(tool.Name)
+	if err := e.registerDurableHostTool(registered); err != nil {
+		if existed {
+			_ = e.tools.Register(before)
+		} else {
+			e.tools.Unregister(tool.Name)
+		}
+		return err
+	}
+	return nil
+}
+func (e *Engine) SetActiveTools(names []string) error { return e.tools.SetActive(names) }
+func (e *Engine) ActiveTools() []string               { return e.tools.ActiveNames() }
 func (e *Engine) ResetActiveTools() {
 	if err := e.tools.SetActive(nil); err != nil {
 		log.Printf("reset active tools: %v", err)
@@ -382,6 +414,14 @@ func (e *Engine) Close() error {
 		}
 		e.sideMu.Unlock()
 		e.sideRuns.Wait()
+		if e.durable != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+			e.closeErr = errors.Join(e.closeErr, e.durable.Close(ctx))
+			if e.durableCodemode != nil {
+				e.closeErr = errors.Join(e.closeErr, e.durableCodemode.Close(ctx))
+			}
+			cancel()
+		}
 		e.closeMCP()
 		e.maintenance.Wait() // finish DB writers before callers close/remove the store
 		if e.peering != nil {
@@ -899,46 +939,7 @@ func (r *sessionRunner) runTurn(s *store.Store, sessionID, turnID string, ctx co
 		r.engine.forgetTurnHooks(turnID)
 	}()
 
-	if active.recoveredToolBatch != nil {
-		defer r.ownTurnHeartbeat(ctx, sessionID, active.claimToken, cancel)()
-		agentID, _ := r.resolveTurnIdentityForFinalize(ctx, s, sessionID, turnID)
-		state := active.recoveredToolBatch
-		r.runAgentLoopFromCheckpoint(ctx, s, turnID, sessionID, state.Checkpoint.Generation.Model, agentID, nil, nil, state.Checkpoint.Generation, state)
-		return
-	}
-	if active.recoveredGeneration != nil {
-		defer r.ownTurnHeartbeat(ctx, sessionID, active.claimToken, cancel)()
-		agentID, _ := r.resolveTurnIdentityForFinalize(ctx, s, sessionID, turnID)
-		r.runAgentLoopFromCheckpoint(ctx, s, turnID, sessionID, active.recoveredGeneration.Model, agentID, nil, nil, active.recoveredGeneration)
-		return
-	}
-	if active.recoveredRetry != nil {
-		defer r.ownTurnHeartbeat(ctx, sessionID, active.claimToken, cancel)()
-		agentID, _ := r.resolveTurnIdentityForFinalize(ctx, s, sessionID, turnID)
-		r.runAgentLoop(ctx, s, turnID, sessionID, active.recoveredRetry.Wait.Model, agentID, nil, active.recoveredRetry)
-		return
-	}
-	if active.recoveredTerminal != nil {
-		defer r.ownTurnHeartbeat(ctx, sessionID, active.claimToken, cancel)()
-		agentID, model := r.resolveTurnIdentityForFinalize(ctx, s, sessionID, turnID)
-		decision := active.recoveredTerminal
-		skipped := decision.Status == "failed" && decision.Payload["checkpoint_skip"] == store.ClosedToolBatchPhase
-		if ((decision.Status == "cancelled" && decision.Payload["checkpoint_cancellation"] == store.ClosedToolBatchPhase) || skipped) && decision.Payload["checkpoint_cancellation_tools_settled"] != true {
-			if err := r.settleClosedToolBatch(ctx, s, sessionID, turnID, skipped); err != nil {
-				r.mu.Lock()
-				active.terminalPending = true
-				r.mu.Unlock()
-				log.Printf("checkpoint cancellation requires recovery: %v", err)
-				return
-			}
-			decision.Payload["checkpoint_cancellation_tools_settled"] = true
-		}
-		r.finishTurnWithPayload(s, turnID, sessionID, agentID, model, decision.Status, decision.Message, decision.FailureKind, decision.Payload)
-		if decision.Payload["checkpoint_cancellation"] != nil || decision.Payload["checkpoint_skip"] != nil {
-			if row, err := s.GetTurn(context.WithoutCancel(ctx), turnID); err == nil && isTerminalSubTurnStatus(row.Status) {
-				r.emitAgentEnd(ctx, s, sessionID, turnID, agentID, model)
-			}
-		}
+	if fixture := r.engine.legacy; fixture != nil && fixture.resumeTurn(r, s, sessionID, turnID, ctx, cancel, active) {
 		return
 	}
 	run, err := r.setupTurnRun(ctx, s, sessionID, turnID)
@@ -1957,6 +1958,13 @@ func (e *Engine) appendRecoveryFailureEvent(ctx context.Context, claim store.Act
 }
 
 func (e *Engine) recoverInterruptedTurns(ctx context.Context, sessionID string) (bool, error) {
+	if e.legacy == nil {
+		return false, nil
+	}
+	return e.legacy.recover(e, ctx, sessionID)
+}
+
+func (e *Engine) recoverLegacyInterruptedTurns(ctx context.Context, sessionID string) (bool, error) {
 	opCtx := store.CoordinationContext(ctx, e.backgroundContext())
 	claims, err := e.store.ListStaleActiveTurnClaims(opCtx, time.Now().Add(-interruptedTurnStaleAfter), sessionID)
 	if err != nil {
@@ -4031,7 +4039,7 @@ func (e *Engine) registerDefaultTools() {
 		Weight:      "lightweight",
 		Activation:  "default",
 		Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-			return e.executeToolsTool(call.Arguments)
+			return e.executeToolsTool(toolargs.Object(call.Arguments))
 		},
 	})
 	must(tools.RegisteredTool{
@@ -4043,7 +4051,7 @@ func (e *Engine) registerDefaultTools() {
 		Weight:      "lightweight",
 		Activation:  "default",
 		Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-			return giskills.ExecuteTool(rt.WorkspaceRoot, call.Arguments)
+			return giskills.ExecuteTool(rt.WorkspaceRoot, toolargs.Object(call.Arguments))
 		},
 	})
 	registerDiscoveredTools()
@@ -4119,7 +4127,7 @@ func (e *Engine) registerDefaultTools() {
 		Weight:      "standard",
 		Activation:  "on-demand",
 		Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-			sessionID, _ := call.Arguments["session_id"].(string)
+			sessionID, _ := toolargs.Object(call.Arguments)["session_id"].(string)
 			if sessionID == "" {
 				sessionID = rt.SessionID
 			}
@@ -4193,14 +4201,14 @@ func toolFailureSignature(call goai.ToolCall, err error) string {
 	if err == nil {
 		return ""
 	}
-	argKeys := make([]string, 0, len(call.Arguments))
-	for k := range call.Arguments {
+	argKeys := make([]string, 0, len(toolargs.Object(call.Arguments)))
+	for k := range toolargs.Object(call.Arguments) {
 		argKeys = append(argKeys, k)
 	}
 	sort.Strings(argKeys)
 	parts := make([]string, 0, len(argKeys))
 	for _, k := range argKeys {
-		parts = append(parts, fmt.Sprintf("%s=%v", k, call.Arguments[k]))
+		parts = append(parts, fmt.Sprintf("%s=%v", k, toolargs.Object(call.Arguments)[k]))
 	}
 	return fmt.Sprintf("%s|%s|%s", call.Name, strings.Join(parts, ","), err.Error())
 }
@@ -4522,8 +4530,8 @@ func (r *sessionRunner) executeTool(ctx context.Context, call goai.ToolCall, ses
 // executeToolWithImages also collects images the tool attaches (nil: tools
 // describe images in text instead).
 func (r *sessionRunner) executeToolWithImages(ctx context.Context, call goai.ToolCall, sessionID, turnID string, onOutput func(string) error, images *toolExtras, prepared ...tools.RegisteredTool) (string, error) {
-	if call.ArgumentsError != "" {
-		return "", fmt.Errorf("Invalid tool arguments: %s", call.ArgumentsError)
+	if diagnostic := toolargs.Diagnostic(call); diagnostic != "" {
+		return "", fmt.Errorf("Invalid tool arguments: %s", diagnostic)
 	}
 	if strings.TrimSpace(turnID) != "" {
 		turnRec, err := r.store.GetTurn(ctx, turnID)
@@ -5571,7 +5579,7 @@ func (r *sessionRunner) executeToolCallsPhase(ctx context.Context, s *store.Stor
 	}
 	executableCalls := 0
 	for _, call := range toolCalls {
-		if call.ArgumentsError == "" {
+		if toolargs.Diagnostic(call) == "" {
 			executableCalls++
 		}
 	}
@@ -5642,7 +5650,8 @@ func (r *sessionRunner) executeToolCallsPhase(ctx context.Context, s *store.Stor
 				}
 			}
 		}
-		if call.ArgumentsError != "" {
+		if diagnostic := toolargs.Diagnostic(call); diagnostic != "" {
+			call.ArgumentsError = diagnostic
 			if err := r.rejectInvalidToolArguments(ctx, s, sessionID, turnID, agentID, iter, convCtx, call); err != nil {
 				r.finishTurn(s, turnID, sessionID, agentID, model, "failed", err.Error(), "persistence_error")
 				outcome.terminated = true
@@ -5674,7 +5683,8 @@ func (r *sessionRunner) executeToolCallsPhase(ctx context.Context, s *store.Stor
 					if call.Arguments == nil {
 						call.Arguments = map[string]any{}
 					}
-					if call.ArgumentsError != "" {
+					if diagnostic := toolargs.Diagnostic(call); diagnostic != "" {
+						call.ArgumentsError = diagnostic
 						if err := r.rejectInvalidToolArguments(ctx, s, sessionID, turnID, agentID, iter, convCtx, call); err != nil {
 							r.finishTurn(s, turnID, sessionID, agentID, model, "failed", err.Error(), "persistence_error")
 							outcome.terminated = true
@@ -5740,7 +5750,8 @@ func (r *sessionRunner) executeToolCallsPhase(ctx context.Context, s *store.Stor
 					if call.Arguments == nil {
 						call.Arguments = map[string]any{}
 					}
-					if call.ArgumentsError != "" {
+					if diagnostic := toolargs.Diagnostic(call); diagnostic != "" {
+						call.ArgumentsError = diagnostic
 						if err := r.rejectInvalidToolArguments(ctx, s, sessionID, turnID, agentID, iter, convCtx, call); err != nil {
 							r.finishTurn(s, turnID, sessionID, agentID, model, "failed", err.Error(), "persistence_error")
 							outcome.terminated = true
@@ -5758,7 +5769,7 @@ func (r *sessionRunner) executeToolCallsPhase(ctx context.Context, s *store.Stor
 			registered = replayTool
 		}
 		if err := s.AdmitTurnEffect(ctx, sessionID, turnID, "waiting_on_tools", "tool.started", map[string]any{
-			"phase": "tool", "tool": call.Name, "checkpoint": true, "tool_call_id": call.ID, "occurrence_id": toolOccurrenceID, "iteration": iter, "preview": store.ToolActivityPreview(call.Arguments),
+			"phase": "tool", "tool": call.Name, "checkpoint": true, "tool_call_id": call.ID, "occurrence_id": toolOccurrenceID, "iteration": iter, "preview": store.ToolActivityPreview(toolargs.Object(call.Arguments)),
 			"original_call": json.RawMessage(originalCall), "prepared_call": call, "schema": registered.Parameters, "replay_safe": registered.ReplaySafe, "completes_turn": registered.CompletesTurn,
 		}); err != nil {
 			r.finishTurn(s, turnID, sessionID, agentID, model, "failed", "Admit tool intent: "+err.Error(), "persistence_error")
@@ -6130,7 +6141,12 @@ func (r *sessionRunner) setupTurnRun(ctx context.Context, s *store.Store, sessio
 		return nil, err
 	}
 	if strings.TrimSpace(prompt) != "" && len(initialSteering) == 0 && !persistedIdlePrompt {
-		if err := s.AddMessage(ctx, store.NowID("msg"), sessionID, "user", prompt, userPayload); err != nil {
+		if r.engine.durable != nil {
+			_, err = s.AddDurableViewMessage(ctx, "durable-user-"+turnID, sessionID, "user", prompt, userPayload)
+		} else {
+			err = s.AddMessage(ctx, store.NowID("msg"), sessionID, "user", prompt, userPayload)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("persist user prompt message: %w", err)
 		}
 	}
@@ -6178,15 +6194,15 @@ func (r *sessionRunner) resolveTurnAgentAndModel(ctx context.Context, s *store.S
 }
 
 func (r *sessionRunner) runPreparedTurn(ctx context.Context, s *store.Store, run *preparedTurnRun) {
-	if run.turn.Metadata["operation"] == "manual_compaction" {
-		r.runManualCompaction(ctx, run)
+	if r.engine.durable != nil {
+		r.runDurableTurn(ctx, s, run)
 		return
 	}
-	if run.model != "bootstrap" && run.model != "test-model" && run.model != "" {
-		r.runAgentLoop(ctx, s, run.turnID, run.sessionID, run.model, run.agentID, run.initialSteering)
+	if fixture := r.engine.legacy; fixture != nil {
+		fixture.runTurn(r, ctx, s, run)
 		return
 	}
-	r.runShellTurn(ctx, s, run)
+	r.finishTurn(s, run.turnID, run.sessionID, run.agentID, run.model, "failed", "Durable engine unavailable", "durable_turn")
 }
 
 func (e *Engine) admissionThinking(session *store.Session, model string) string {

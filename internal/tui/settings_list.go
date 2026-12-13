@@ -128,9 +128,9 @@ func (s *settingsListState) rows(width int) spanRows {
 		rows = append(rows, piSearchRow(s.query, width), nil)
 	}
 	hint := func() {
-		text := "  Enter/Space to change · Esc to cancel"
+		text := "  enter/space to change · escape/ctrl+c to cancel"
 		if s.search {
-			text = "  Type to search · Enter/Space to change · Esc to cancel"
+			text = "  Type to search · enter/space to change · escape/ctrl+c to cancel"
 		}
 		rows = append(rows, nil, piTruncate([]gotui.TextSpan{{Text: text, Style: piFg(piDim)}}, width))
 	}
@@ -234,7 +234,7 @@ func (m *selectSubmenu) rows(width int) spanRows {
 	}
 	rows = append(rows, piSelectRows(labels, descriptions, m.selected, width, min(len(m.options), 10))...)
 	rows = append(rows, nil)
-	return append(rows, piWrapLine([]gotui.TextSpan{{Text: "  Enter to select · Esc to go back", Style: piFg(piDim)}}, max(1, width))...)
+	return append(rows, piWrapLine([]gotui.TextSpan{{Text: "  enter to select · escape/ctrl+c to go back", Style: piFg(piDim)}}, max(1, width))...)
 }
 
 // automaticThemeValue is the single-mode item that switches to automatic
@@ -438,15 +438,16 @@ func settingsListKeys(handle func(key string, r rune), dirty func()) gotui.KeyMa
 	on := func(key string) func(gotui.KeyEvent) {
 		return func(gotui.KeyEvent) { handle(key, 0); dirty() }
 	}
-	return gotui.KeyMap{
-		gotui.OnPreemptStop(gotui.KeyUp, on("up")),
-		gotui.OnPreemptStop(gotui.KeyDown, on("down")),
-		gotui.OnPreemptStop(gotui.KeyPageUp, on("pgup")),
-		gotui.OnPreemptStop(gotui.KeyPageDown, on("pgdn")),
-		gotui.OnPreemptStop(gotui.KeyEnter, on("enter")),
-		gotui.OnPreemptStop(gotui.KeyEscape, on("esc")),
-		gotui.OnPreemptStop(gotui.KeyCtrlC, on("esc")),
-		gotui.OnPreemptStop(gotui.KeyBackspace, on("backspace")),
-		gotui.OnFocused(gotui.AnyRune, func(ke gotui.KeyEvent) { handle("rune", ke.Rune); dirty() }),
+	bindings := gotui.KeyMap{}
+	add := func(action, key string, fallback ...gotui.KeyMatcher) {
+		bindings = append(bindings, defaultPiKeys.preemptBindings(action, on(key), fallback...)...)
 	}
+	add("tui.select.up", "up", gotui.KeyUp)
+	add("tui.select.down", "down", gotui.KeyDown)
+	add("tui.select.pageUp", "pgup", gotui.KeyPageUp)
+	add("tui.select.pageDown", "pgdn", gotui.KeyPageDown)
+	add("tui.select.confirm", "enter", gotui.KeyEnter)
+	add("tui.select.cancel", "esc", gotui.KeyEscape, gotui.KeyCtrlC)
+	bindings = append(bindings, gotui.OnPreemptStop(gotui.KeyBackspace, on("backspace")), gotui.OnFocused(gotui.AnyRune, func(ke gotui.KeyEvent) { handle("rune", ke.Rune); dirty() }))
+	return bindings
 }

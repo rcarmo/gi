@@ -40,7 +40,7 @@ func TestCompatStreamAccumulatesArgumentsAndMarksInvalidCalls(t *testing.T) {
 	if len(calls) != 5 {
 		t.Fatalf("calls: %+v", calls)
 	}
-	if calls[0].ID != "valid" || calls[0].Arguments["command"] != "echo ok" || calls[0].ArgumentsError != "" {
+	if calls[0].ID != "valid" || calls[0].Arguments.(map[string]any)["command"] != "echo ok" || calls[0].ArgumentsError != "" {
 		t.Fatalf("fragment loss: %+v", calls[0])
 	}
 	for _, index := range []int{1, 2, 3} {

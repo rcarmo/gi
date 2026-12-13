@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/rcarmo/gi/internal/store"
+	"github.com/rcarmo/gi/internal/toolargs"
 	goai "github.com/rcarmo/go-ai"
 )
 
@@ -27,14 +28,14 @@ func ExecuteMessages(ctx context.Context, rt ToolRuntime, call goai.ToolCall) (s
 	if err != nil || len(raw) > 16384 {
 		return "", fmt.Errorf("messages: invalid or oversized arguments")
 	}
-	for name, value := range call.Arguments {
+	for name, value := range toolargs.Object(call.Arguments) {
 		if value == nil {
 			return "", fmt.Errorf("messages: %s cannot be null", name)
 		}
 	}
-	if isPiclawMessagesCall(call.Arguments) {
+	if isPiclawMessagesCall(toolargs.Object(call.Arguments)) {
 		for _, name := range []string{"content_bytes", "cursor"} {
-			if _, ok := call.Arguments[name]; ok {
+			if _, ok := toolargs.Object(call.Arguments)[name]; ok {
 				return "", fmt.Errorf("messages: %s is not valid with action/query", name)
 			}
 		}
@@ -46,13 +47,13 @@ func ExecuteMessages(ctx context.Context, rt ToolRuntime, call goai.ToolCall) (s
 	if err := dec.Decode(&q); err != nil {
 		return "", fmt.Errorf("messages: invalid arguments: %w", err)
 	}
-	if _, ok := call.Arguments["row_ids"]; ok && len(q.RowIDs) == 0 {
+	if _, ok := toolargs.Object(call.Arguments)["row_ids"]; ok && len(q.RowIDs) == 0 {
 		return "", store.ErrMessageRetrieval
 	}
-	if _, ok := call.Arguments["after_row"]; ok && q.AfterRow == 0 {
+	if _, ok := toolargs.Object(call.Arguments)["after_row"]; ok && q.AfterRow == 0 {
 		return "", store.ErrMessageRetrieval
 	}
-	if _, ok := call.Arguments["before_row"]; ok && q.BeforeRow == 0 {
+	if _, ok := toolargs.Object(call.Arguments)["before_row"]; ok && q.BeforeRow == 0 {
 		return "", store.ErrMessageRetrieval
 	}
 	out, err := rt.Store.RetrieveMessages(ctx, rt.SessionID, q)

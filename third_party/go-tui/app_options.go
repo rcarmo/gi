@@ -122,6 +122,20 @@ func WithMouse() AppOption {
 	}
 }
 
+// WithMouseMotion enables mouse reporting plus pointer motion with no button
+// held, delivered as MouseMove events. Hover (onMouseEnter, onMouseLeave, and
+// hover: classes) turns motion on by itself once an element uses it, so this
+// is only needed to receive MouseMove in HandleMouse without any hover, or to
+// enable the mouse in inline mode along with motion.
+func WithMouseMotion() AppOption {
+	return func(a *App) error {
+		a.mouseEnabled = true
+		a.mouseExplicit = true
+		a.mouseMotion = true
+		return nil
+	}
+}
+
 // WithPreRenderHook sets a callback that runs at the start of every render cycle,
 // after the buffer is cleared but before the component tree is re-rendered.
 // This is useful for state updates that must happen before the render.

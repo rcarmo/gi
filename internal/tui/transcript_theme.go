@@ -155,8 +155,26 @@ func transcriptSpacing(kind string) (separator, vertical, horizontal int) {
 	}
 }
 
-func padTranscriptBlock(content *gotui.Element, block transcriptRenderableBlock) *gotui.Element {
+func (c *chatTUI) outputPadding() int {
+	if c.cfg.DisableOutputPadding {
+		return 0
+	}
+	return 1
+}
+
+func (c *chatTUI) setOutputPadding(disabled bool) {
+	if c.cfg.DisableOutputPadding == disabled {
+		return
+	}
+	c.cfg.DisableOutputPadding = disabled
+	c.blockCache = nil
+	c.clearTranscriptSelection()
+	c.markDirty()
+}
+
+func (c *chatTUI) padTranscriptBlock(content *gotui.Element, block transcriptRenderableBlock) *gotui.Element {
 	separator, vertical, horizontal := transcriptSpacing(block.Kind)
+	horizontal *= c.outputPadding()
 	if separator == 0 && vertical == 0 && horizontal == 0 {
 		return content
 	}
@@ -203,5 +221,5 @@ func (c *chatTUI) renderTranscriptBlockAfter(block transcriptRenderableBlock, pr
 // Projection and layout must agree on the width inside the message band.
 func (c *chatTUI) transcriptBlockContentWidth(kind string) int {
 	_, _, horizontal := transcriptSpacing(kind)
-	return max(1, c.currentContentWidth()-2*horizontal)
+	return max(1, c.currentContentWidth()-2*horizontal*c.outputPadding())
 }

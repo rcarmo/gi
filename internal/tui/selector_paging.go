@@ -39,7 +39,7 @@ func (c *chatTUI) pageModelMenuSelection(direction int) {
 
 func (c *chatTUI) pageSlashSelection(direction int) {
 	if len(c.slash.items) > 0 {
-		c.slash.selected = selectPageIndex(c.slash.selected, len(c.slash.items), slashMaxVisible, direction)
+		c.slash.selected = selectPageIndex(c.slash.selected, len(c.slash.items), c.autocompleteMaxVisible(), direction)
 		c.markDirty()
 	}
 }

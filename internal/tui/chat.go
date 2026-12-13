@@ -45,6 +45,9 @@ func Run(dbPath, workspace, model string) error {
 }
 
 func RunMode(dbPath, workspace, model, mode string, debug ...bool) error {
+	if err := reloadPiKeyBindings(); err != nil {
+		log.Printf("tui keybindings: %v; using defaults", err)
+	}
 	if mode != "" && mode != "regular" && mode != "fullscreen" {
 		return fmt.Errorf("invalid tui mode %q: use regular or fullscreen", mode)
 	}
@@ -57,13 +60,18 @@ func RunMode(dbPath, workspace, model, mode string, debug ...bool) error {
 	themeName := initPiTheme(cfg.Theme)
 	log.Printf("tui theme: %s (setting %q)", themeName, cfg.Theme)
 
-	s, err := store.Open(dbPath)
+	viewPath, journalPath := turn.StatePaths(dbPath)
+	s, err := store.Open(viewPath)
 	if err != nil {
-		return fmt.Errorf("open store: %w", err)
+		return fmt.Errorf("open application view: %w", err)
 	}
 	defer s.Close()
 
-	engine := turn.NewWithRuntimeConfig(s, cfg, cfg.SystemPrompt)
+	ctx := context.Background()
+	engine, err := turn.OpenDurableEngine(ctx, s, cfg, journalPath)
+	if err != nil {
+		return err
+	}
 	engine.EnableMCP() // Pi mcp.json servers (.gi first, then .pi); connects in the background
 	defer engine.Close()
 	return runWithEngineMode(s, engine, cfg, mode == "regular", debug...)
@@ -121,13 +129,18 @@ func runWithEngineMode(s *store.Store, engine *turn.Engine, cfg config.RuntimeCo
 	defer chat.programStatus.stop()
 	cleanup := chat.Init()
 	defer cleanup()
+	defer chat.clearTerminalProgress()
 	if err := engine.ResumeInterruptedWork(context.Background()); err != nil {
 		log.Printf("checkpoint recovery: %v", err)
 	}
 	chat.watchActiveTheme()
 	defer func() { chat.themeWatcher.stop() }()
 	app.SetRootComponent(chat)
-	return app.Run()
+	err = app.Run()
+	if err == nil && !chat.regularMode {
+		chat.printFullscreenExitOutput()
+	}
+	return err
 }
 
 const transcriptBlockMarkerPrefix = "⟦gi:block:"
@@ -230,9 +243,11 @@ type chatTUI struct {
 	programStatus               *programStatusTerminal
 	programResting              programStatus
 	programWasActive            bool
+	programProgress             bool
 	programSessionName          string
 	status                      string
 	compaction                  terminalCompaction
+	shellCancel                 context.CancelFunc
 	workspaceIndex              terminalIndex
 	draft                       string
 	inputActive                 bool
@@ -325,7 +340,8 @@ type chatTUI struct {
 	modelMenuValues             map[string]string
 	modelMenuMetadata           map[string]modelPickerMetadata
 	sessionActions              sessionActions
-	selectDialog                selectDialog       // Pi ctx.ui.select (modelMenuKind "select")
+	selectDialog                selectDialog // Pi ctx.ui.select (modelMenuKind "select")
+	projectTrust                *bool
 	mcpManager                  *mcpManagerState   // Pi's /mcp manager (modelMenuKind "mcp-manager")
 	scopedModels                *scopedModelsState // Pi's /scoped-models (modelMenuKind "scoped-models")
 	authSelector                *authSelectorState // Pi's /login and /logout provider selector ("auth-selector")
@@ -337,6 +353,7 @@ type chatTUI struct {
 	loader                      *borderedLoader    // Pi's BorderedLoader (modelMenuKind "loader")
 	themeWatcher                *themeWatcher      // reloads the active custom theme's file
 	lastCtrlC                   time.Time          // Pi's app.clear: a second press within 500ms exits
+	lastEscape                  time.Time          // Pi double-escape action uses an empty editor
 	modelMenuSession            sessionScope
 	modelMenuAltScreen          bool
 	modelMenuResized            bool
@@ -1833,114 +1850,120 @@ func (c *chatTUI) KeyMap() gotui.KeyMap {
 		return c.editorDialogKeys()
 	}
 	if c.modelMenuOpen {
+		bindings := gotui.KeyMap{}
+		add := func(action string, handler func(gotui.KeyEvent), fallback ...gotui.KeyMatcher) {
+			bindings = append(bindings, defaultPiKeys.preemptBindings(action, handler, fallback...)...)
+		}
+		cancel := func(gotui.KeyEvent) { c.closeModelMenu() }
+		moveUp := func(gotui.KeyEvent) { c.moveModelMenuSelection(-1) }
+		moveDown := func(gotui.KeyEvent) { c.moveModelMenuSelection(1) }
+		pageUp := func(gotui.KeyEvent) { c.pageModelMenuSelection(-1) }
+		pageDown := func(gotui.KeyEvent) { c.pageModelMenuSelection(1) }
+		confirm := func(gotui.KeyEvent) { c.acceptModelMenuSelection() }
 		if c.modelMenuKind == "thinking" {
-			return append(selectorPageKeys(c.pageModelMenuSelection), gotui.KeyMap{
-				gotui.OnPreemptStop(gotui.KeyCtrlC, func(ke gotui.KeyEvent) { c.closeModelMenu() }),
-				gotui.OnPreemptStop(gotui.KeyEscape, func(ke gotui.KeyEvent) { c.closeModelMenu() }),
-				gotui.OnPreemptStop(gotui.Rune('s').Ctrl(), func(ke gotui.KeyEvent) { c.acceptThinkingMenuAsDefault() }),
-				gotui.OnPreemptStop(gotui.KeyUp, func(ke gotui.KeyEvent) { c.moveModelMenuSelection(-1) }),
-				gotui.OnPreemptStop(gotui.KeyDown, func(ke gotui.KeyEvent) { c.moveModelMenuSelection(1) }),
-				gotui.OnPreemptStop(gotui.KeyEnter, func(ke gotui.KeyEvent) { c.acceptModelMenuSelection() }),
-				gotui.OnPreemptStop(gotui.KeyBackspace, func(ke gotui.KeyEvent) { c.modelMenuBackspace() }),
-				gotui.OnFocused(gotui.AnyRune, func(ke gotui.KeyEvent) { c.modelMenuTypeRune(ke.Rune) }),
-			}...)
+			add("tui.select.cancel", cancel, gotui.KeyEscape, gotui.KeyCtrlC)
+			add("app.thinking.save", func(gotui.KeyEvent) { c.acceptThinkingMenuAsDefault() }, gotui.Rune('s').Ctrl())
+			add("tui.select.up", moveUp, gotui.KeyUp)
+			add("tui.select.down", moveDown, gotui.KeyDown)
+			add("tui.select.pageUp", pageUp, gotui.KeyPageUp)
+			add("tui.select.pageDown", pageDown, gotui.KeyPageDown)
+			add("tui.select.confirm", confirm, gotui.KeyEnter)
+			bindings = append(bindings, gotui.OnPreemptStop(gotui.KeyBackspace, func(gotui.KeyEvent) { c.modelMenuBackspace() }), gotui.OnFocused(gotui.AnyRune, func(ke gotui.KeyEvent) { c.modelMenuTypeRune(ke.Rune) }))
+			return bindings
 		}
 		if c.modelMenuKind == "model" {
-			// Pi's selector: Escape/Ctrl+C cancel, Tab scope, Ctrl+S save default.
-			return gotui.KeyMap{
-				gotui.OnPreemptStop(gotui.KeyCtrlC, func(ke gotui.KeyEvent) { c.closeModelMenu() }),
-				gotui.OnPreemptStop(gotui.KeyEscape, func(ke gotui.KeyEvent) { c.closeModelMenu() }),
-				gotui.OnPreemptStop(gotui.KeyTab, func(ke gotui.KeyEvent) { c.toggleModelMenuScope() }),
-				gotui.OnPreemptStop(gotui.Rune('s').Ctrl(), func(ke gotui.KeyEvent) { c.acceptModelMenuAsDefault() }),
-				gotui.OnPreemptStop(gotui.KeyUp, func(ke gotui.KeyEvent) { c.moveModelMenuSelection(-1) }),
-				gotui.OnPreemptStop(gotui.KeyDown, func(ke gotui.KeyEvent) { c.moveModelMenuSelection(1) }),
-				gotui.OnPreemptStop(gotui.KeyPageUp, func(ke gotui.KeyEvent) { c.pageModelMenuSelection(-1) }),
-				gotui.OnPreemptStop(gotui.KeyPageDown, func(ke gotui.KeyEvent) { c.pageModelMenuSelection(1) }),
-				gotui.OnPreemptStop(gotui.KeyHome, func(ke gotui.KeyEvent) { c.setModelMenuSelection(0) }),
-				gotui.OnPreemptStop(gotui.KeyEnd, func(ke gotui.KeyEvent) { c.setModelMenuSelection(len(c.modelMenuChoices) - 1) }),
-				gotui.OnPreemptStop(gotui.KeyEnter, func(ke gotui.KeyEvent) { c.acceptModelMenuSelection() }),
-				gotui.OnPreemptStop(gotui.KeyBackspace, func(ke gotui.KeyEvent) { c.modelMenuBackspace() }),
-				gotui.OnFocused(gotui.AnyRune, func(ke gotui.KeyEvent) { c.modelMenuTypeRune(ke.Rune) }),
-			}
+			add("tui.select.cancel", cancel, gotui.KeyEscape, gotui.KeyCtrlC)
+			add("tui.input.tab", func(gotui.KeyEvent) { c.toggleModelMenuScope() }, gotui.KeyTab)
+			add("app.models.save", func(gotui.KeyEvent) { c.acceptModelMenuAsDefault() }, gotui.Rune('s').Ctrl())
+		} else {
+			bindings = append(bindings, gotui.OnStop(gotui.KeyCtrlC, func(gotui.KeyEvent) { c.app.Stop() }))
+			add("tui.select.cancel", func(gotui.KeyEvent) { c.backFromSessionActions() }, gotui.KeyEscape)
+			bindings = append(bindings,
+				gotui.OnPreemptStop(gotui.KeyRight, func(gotui.KeyEvent) { c.openSessionActions() }),
+				gotui.OnPreemptStop(gotui.KeyLeft, func(gotui.KeyEvent) {
+					if c.modelMenuKind == "session-actions" {
+						c.backFromSessionActions()
+					}
+				}),
+			)
 		}
-		return gotui.KeyMap{
-			gotui.OnStop(gotui.KeyCtrlC, func(ke gotui.KeyEvent) { c.app.Stop() }),
-			gotui.OnPreemptStop(gotui.KeyEscape, func(ke gotui.KeyEvent) { c.backFromSessionActions() }),
-			gotui.OnPreemptStop(gotui.KeyRight, func(ke gotui.KeyEvent) { c.openSessionActions() }),
-			gotui.OnPreemptStop(gotui.KeyLeft, func(ke gotui.KeyEvent) {
-				if c.modelMenuKind == "session-actions" {
-					c.backFromSessionActions()
-				}
-			}),
-			gotui.OnPreemptStop(gotui.KeyUp, func(ke gotui.KeyEvent) { c.moveModelMenuSelection(-1) }),
-			gotui.OnPreemptStop(gotui.KeyDown, func(ke gotui.KeyEvent) { c.moveModelMenuSelection(1) }),
-			gotui.OnPreemptStop(gotui.KeyPageUp, func(ke gotui.KeyEvent) { c.pageModelMenuSelection(-1) }),
-			gotui.OnPreemptStop(gotui.KeyPageDown, func(ke gotui.KeyEvent) { c.pageModelMenuSelection(1) }),
-			gotui.OnPreemptStop(gotui.KeyHome, func(ke gotui.KeyEvent) { c.setModelMenuSelection(0) }),
-			gotui.OnPreemptStop(gotui.KeyEnd, func(ke gotui.KeyEvent) { c.setModelMenuSelection(len(c.modelMenuChoices) - 1) }),
-			gotui.OnPreemptStop(gotui.KeyEnter, func(ke gotui.KeyEvent) { c.acceptModelMenuSelection() }),
-			gotui.OnPreemptStop(gotui.KeyBackspace, func(ke gotui.KeyEvent) { c.modelMenuBackspace() }),
+		add("tui.select.up", moveUp, gotui.KeyUp)
+		add("tui.select.down", moveDown, gotui.KeyDown)
+		add("tui.select.pageUp", pageUp, gotui.KeyPageUp)
+		add("tui.select.pageDown", pageDown, gotui.KeyPageDown)
+		add("tui.select.confirm", confirm, gotui.KeyEnter)
+		bindings = append(bindings,
+			gotui.OnPreemptStop(gotui.KeyHome, func(gotui.KeyEvent) { c.setModelMenuSelection(0) }),
+			gotui.OnPreemptStop(gotui.KeyEnd, func(gotui.KeyEvent) { c.setModelMenuSelection(len(c.modelMenuChoices) - 1) }),
+			gotui.OnPreemptStop(gotui.KeyBackspace, func(gotui.KeyEvent) { c.modelMenuBackspace() }),
 			gotui.OnFocused(gotui.AnyRune, func(ke gotui.KeyEvent) { c.modelMenuTypeRune(ke.Rune) }),
-		}
+		)
+		return bindings
 	}
 	keys := defaultPiKeys
 	dequeueKey, _ := keys.dequeue()
 	pasteKey, _ := keys.pasteImage()
 	cycleBackKey, _ := keys.cycleModelBackward()
-	bindings := gotui.KeyMap{
-		// Pi's app.* bindings (docs/internal/keybindings.md).
-		gotui.OnPreemptStop(gotui.KeyCtrlC, func(gotui.KeyEvent) { c.handleCtrlC() }),
-		// App-level like Pi: restoring pending work must not depend on the
-		// editor retaining go-tui focus after submit/redraw.
-		gotui.OnPreemptStop(dequeueKey, func(gotui.KeyEvent) { c.restoreQueuedDraft(); c.focusInput() }),
-		gotui.OnPreemptStop(gotui.Rune('x').Ctrl(), func(gotui.KeyEvent) { c.copySelectionOrLastMessage() }),
-		gotui.OnStop(gotui.KeyCtrlD, func(ke gotui.KeyEvent) {
-			if c.input.Text() == "" {
-				c.app.Stop()
-			} else { // Pi's tui.editor.deleteCharForward
-				c.input.jumpMode, c.input.lastAction = "", ""
-				c.input.delete()
-			}
-		}),
-		gotui.OnPreemptStop(gotui.KeyCtrlG, func(gotui.KeyEvent) { c.openExternalEditor() }),
-		gotui.OnPreemptStop(pasteKey, func(gotui.KeyEvent) { c.pasteClipboard() }),
-		gotui.OnPreemptStop(gotui.KeyTab.Shift(), func(gotui.KeyEvent) { c.cycleThinking(1) }),
-		gotui.OnPreemptStop(gotui.KeyEscape, func(ke gotui.KeyEvent) {
-			if c.textSelection.active {
-				c.clearTranscriptSelection()
-				return
-			}
-			if c.compaction.active {
-				c.stopCompaction()
-				return
-			}
-			if c.editorAskActive {
-				c.cancelEditorAsk()
-				return
-			}
-			c.inputActive = false
-			if c.app != nil {
-				c.app.BlurFocused()
-			}
-		}),
+	bindings := gotui.KeyMap{}
+	add := func(action string, handler func(gotui.KeyEvent), fallback ...gotui.KeyMatcher) {
+		bindings = append(bindings, keys.preemptBindings(action, handler, fallback...)...)
+	}
+	add("app.clear", func(gotui.KeyEvent) { c.handleCtrlC() }, gotui.KeyCtrlC)
+	add("app.message.dequeue", func(gotui.KeyEvent) { c.restoreQueuedDraft(); c.focusInput() }, dequeueKey)
+	add("app.message.copy", func(gotui.KeyEvent) { c.copySelectionOrLastMessage() }, gotui.Rune('x').Ctrl())
+	bindings = append(bindings, keys.stopBindings("app.exit", func(gotui.KeyEvent) {
+		if c.input.Text() == "" {
+			c.app.Stop()
+		} else {
+			c.input.jumpMode, c.input.lastAction = "", ""
+			c.input.delete()
+		}
+	}, gotui.KeyCtrlD)...)
+	add("app.editor.external", func(gotui.KeyEvent) { c.openExternalEditor() }, gotui.KeyCtrlG)
+	add("app.clipboard.pasteImage", func(gotui.KeyEvent) { c.pasteClipboard() }, pasteKey)
+	add("app.thinking.cycle", func(gotui.KeyEvent) { c.cycleThinking(1) }, gotui.KeyTab.Shift())
+	add("app.interrupt", func(gotui.KeyEvent) {
+		if c.handleTranscriptEscape() {
+			return
+		}
+		if c.textSelection.active {
+			c.clearTranscriptSelection()
+			return
+		}
+		if c.compaction.active {
+			c.stopCompaction()
+			return
+		}
+		if c.editorAskActive {
+			c.cancelEditorAsk()
+			return
+		}
+		c.inputActive = false
+		if c.app != nil {
+			c.app.BlurFocused()
+		}
+	}, gotui.KeyEscape)
+	add("tui.altScreen.search", func(gotui.KeyEvent) { c.toggleTranscriptSearch() }, keys.search())
+	add("tui.altScreen.previousPrompt", func(gotui.KeyEvent) { c.jumpTranscriptPrompt(-1) }, gotui.KeyUp.Ctrl())
+	add("tui.altScreen.nextPrompt", func(gotui.KeyEvent) { c.jumpTranscriptPrompt(1) }, gotui.KeyDown.Ctrl())
+	add("tui.altScreen.pageUp", func(gotui.KeyEvent) { c.pageTranscript(-1) }, gotui.KeyPageUp)
+	add("tui.altScreen.pageDown", func(gotui.KeyEvent) { c.pageTranscript(1) }, gotui.KeyPageDown)
+	add("tui.altScreen.home", func(gotui.KeyEvent) { c.scrollTranscriptToTop() }, gotui.KeyHome.Ctrl())
+	add("tui.altScreen.end", func(gotui.KeyEvent) { c.scrollTranscriptToBottom() }, gotui.KeyEnd.Ctrl())
+	add("app.tools.expand", func(gotui.KeyEvent) { c.toggleToolOutput() }, gotui.Rune('o').Ctrl())
+	add("app.model.cycleForward", func(gotui.KeyEvent) { c.cycleModel(1) }, gotui.Rune('p').Ctrl())
+	add("app.model.cycleBackward", func(gotui.KeyEvent) { c.cycleModel(-1) }, cycleBackKey)
+	add("app.model.select", func(gotui.KeyEvent) { c.openModelMenu() }, gotui.KeyCtrlL)
+	add("app.thinking.toggle", func(gotui.KeyEvent) { c.toggleThinkingBlocks() }, gotui.KeyCtrlT)
+	bindings = append(bindings,
 		gotui.OnStop(gotui.KeyTab, func(ke gotui.KeyEvent) { c.focusInput() }),
-		gotui.OnPreemptStop(keys.search(), func(ke gotui.KeyEvent) { c.toggleTranscriptSearch() }),
-		gotui.OnPreemptStop(gotui.KeyUp.Ctrl(), func(ke gotui.KeyEvent) { c.jumpTranscriptPrompt(-1) }),
-		gotui.OnPreemptStop(gotui.KeyDown.Ctrl(), func(ke gotui.KeyEvent) { c.jumpTranscriptPrompt(1) }),
-		gotui.OnPreemptStop(gotui.KeyPageUp, func(ke gotui.KeyEvent) { c.pageTranscript(-1) }),
-		gotui.OnPreemptStop(gotui.KeyPageDown, func(ke gotui.KeyEvent) { c.pageTranscript(1) }),
-		gotui.OnPreemptStop(gotui.KeyHome.Ctrl(), func(ke gotui.KeyEvent) { c.scrollTranscriptToTop() }),
-		gotui.OnPreemptStop(gotui.KeyEnd.Ctrl(), func(ke gotui.KeyEvent) { c.scrollTranscriptToBottom() }),
-		gotui.OnPreemptStop(gotui.Rune('o').Ctrl(), func(ke gotui.KeyEvent) { c.toggleToolOutput() }),
+
 		gotui.OnPreemptStop(gotui.KeyF6, func(ke gotui.KeyEvent) { c.selectTranscriptBlock(-1) }),
 		gotui.OnPreemptStop(gotui.KeyF7, func(ke gotui.KeyEvent) { c.selectTranscriptBlock(1) }),
 		gotui.OnPreemptStop(gotui.KeyF8, func(ke gotui.KeyEvent) { c.toggleSelectedTranscriptBlock() }),
 		gotui.OnPreemptStop(gotui.KeyF2, func(ke gotui.KeyEvent) { c.recallHistory(-1) }),
 		gotui.OnPreemptStop(gotui.KeyF3, func(ke gotui.KeyEvent) { c.recallHistory(1) }),
-		gotui.OnPreemptStop(gotui.Rune('p').Ctrl(), func(ke gotui.KeyEvent) { c.cycleModel(1) }),
-		gotui.OnPreemptStop(cycleBackKey, func(ke gotui.KeyEvent) { c.cycleModel(-1) }),
-		gotui.OnPreemptStop(gotui.KeyCtrlL, func(ke gotui.KeyEvent) { c.openModelMenu() }),
-		gotui.OnPreemptStop(gotui.KeyCtrlT, func(ke gotui.KeyEvent) { c.toggleThinkingBlocks() }),
+
 		// gi-only, on keys Pi leaves free:
 		gotui.OnPreemptStop(gotui.Rune('l').Alt(), func(ke gotui.KeyEvent) { c.cycleModel(-1) }),
 		gotui.OnPreemptStop(gotui.KeyCtrlR, func(ke gotui.KeyEvent) { c.searchHistoryBackward() }),
@@ -1971,7 +1994,8 @@ func (c *chatTUI) KeyMap() gotui.KeyMap {
 				c.input.moveEnd()
 			}
 		}),
-	}
+	)
+
 	if !keys.windows { // Pi's app.suspend (none on Windows, where Ctrl+Z undoes)
 		bindings = append(bindings, gotui.OnPreemptStop(gotui.KeyCtrlZ, func(gotui.KeyEvent) { c.suspend() }))
 	}
@@ -1979,6 +2003,9 @@ func (c *chatTUI) KeyMap() gotui.KeyMap {
 		bindings = append(bindings,
 			gotui.OnPreemptStop(gotui.KeyUp.Ctrl().Shift(), func(ke gotui.KeyEvent) { c.jumpTranscriptPrompt(-1) }),
 			gotui.OnPreemptStop(gotui.KeyDown.Ctrl().Shift(), func(ke gotui.KeyEvent) { c.jumpTranscriptPrompt(1) }))
+	}
+	if keys.windowsKeys() {
+		bindings = append(bindings, gotui.OnPreemptStop(gotui.KeyCtrlV, func(gotui.KeyEvent) { c.pasteClipboard() }))
 	}
 	if c.regularMode {
 		bindings = regularKeyMap(bindings)
@@ -2304,6 +2331,7 @@ func (c *chatTUI) modelMenuVisibleRows() int {
 	if c.input != nil {
 		input := *c.input
 		input.width = max(1, width-padding)
+		input.paddingX = c.cfg.EditorPaddingX
 		input.maxLines = editorViewportRows(height, height-padding-len(c.footerLines(width))-len(c.pendingDockLines(width-padding, height))-len(c.extensionWidgetLines())-1-2-4-3)
 		inputRows = max(1, len(input.renderLines()))
 	}
@@ -2874,6 +2902,18 @@ func (c *chatTUI) submitWithIntent(text string, metadata map[string]any, intent 
 		c.completeEditorAsk(text)
 		return
 	}
+	if strings.HasPrefix(text, "!") {
+		excluded := strings.HasPrefix(text, "!!")
+		cmd := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(text, "!!"), "!"))
+		if cmd == "" {
+			c.appendTranscript("sys: usage: !command runs locally in model context; !!command excludes its result")
+			return
+		}
+		c.input.Reset("")
+		c.recordInputHistory(text)
+		c.executeShellShortcut(cmd, excluded)
+		return
+	}
 	// Reject before changing the editor/history or claiming media. A plaintext
 	// draft needs the same preservation as an attached draft, including while
 	// another turn is active. Local/slash commands remain available.
@@ -2944,22 +2984,18 @@ func (c *chatTUI) submitWithIntent(text string, metadata map[string]any, intent 
 		c.handleCommand(text)
 		return
 	}
-	if strings.HasPrefix(text, "!!") {
-		c.appendTranscript(c.localShellShortcutLines(strings.TrimSpace(strings.TrimPrefix(text, "!!")))...)
-		return
-	}
-	if strings.HasPrefix(text, "!") {
-		cmd := strings.TrimSpace(strings.TrimPrefix(text, "!"))
-		if cmd == "" {
-			c.appendTranscript("sys: usage: !command sends a shell request to the model; !!command runs it locally")
-			return
-		}
-		text = fmt.Sprintf("Run this shell command and summarize the result: %s", cmd)
-	}
 	// Store the typed prompt (not its expansion) after validation. Accepted
 	// turns and queued follow-ups remain reachable after TUI restart.
 	c.recordInputHistory(historyPrompt)
 	scope := c.selectionScope()
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	if intent == "queue" {
+		metadata["steering_mode"] = c.cfg.FollowUpMode
+	} else if c.running {
+		metadata["steering_mode"] = c.cfg.SteeringMode
+	}
 	if claim != nil {
 		merged := make(map[string]any, len(metadata)+2)
 		for key, value := range metadata {
@@ -3148,7 +3184,7 @@ func (c *chatTUI) cloneSessionLines(fields []string) []string {
 		title = "@" + target
 	}
 	newID := store.NowID("session")
-	cloned, err := c.store.CloneSession(context.Background(), c.sessionID, newID, title, target)
+	cloned, err := c.engine.CloneSession(context.Background(), c.sessionID, newID, title, target, "")
 	if err != nil {
 		return []string{fmt.Sprintf("error: clone session: %v", err)}
 	}
@@ -3929,6 +3965,7 @@ func (c *chatTUI) Render(app *gotui.App) *gotui.Element {
 
 	c.ensureInput()
 	c.input.width = contentWidth
+	c.input.paddingX = c.cfg.EditorPaddingX
 	c.input.suspended = c.workspaceIndex.active || c.modelMenuOpen
 	footerLines := c.footerLines(contentWidth)
 	pendingLines := c.pendingDockLines(contentWidth, h)
@@ -3969,8 +4006,8 @@ func (c *chatTUI) Render(app *gotui.App) *gotui.Element {
 		gotui.WithWidthPercent(100),
 		gotui.WithHeight(transcriptHeight),
 		gotui.WithScrollable(gotui.ScrollVertical),
-		// Pi has no transcript scrollbar; the full width belongs to content.
-		gotui.WithScrollbarHidden(true),
+		gotui.WithScrollbarHidden(c.cfg.FullscreenScrollbar == "hidden"),
+		gotui.WithScrollbarAlways(c.cfg.FullscreenScrollbar == "always"),
 		gotui.WithScrollOffset(0, c.transcriptScroll),
 		gotui.WithDirection(gotui.Column),
 	}
@@ -4860,7 +4897,7 @@ func (c *chatTUI) renderTranscriptBlock(block transcriptRenderableBlock) *gotui.
 		// preview did not show sits below it.
 		banded := block
 		banded.Status = editBandStatus(block)
-		box := padTranscriptBlock(c.renderTranscriptBlockContent(block), banded)
+		box := c.padTranscriptBlock(c.renderTranscriptBlockContent(block), banded)
 		below := c.editResultBelow(block)
 		if below == nil {
 			return box
@@ -4870,7 +4907,7 @@ func (c *chatTUI) renderTranscriptBlock(block transcriptRenderableBlock) *gotui.
 		wrapper.AddChild(below)
 		return wrapper
 	}
-	return padTranscriptBlock(c.renderTranscriptBlockContent(block), block)
+	return c.padTranscriptBlock(c.renderTranscriptBlockContent(block), block)
 }
 
 func (c *chatTUI) renderTranscriptBlockContent(block transcriptRenderableBlock) *gotui.Element {
@@ -5065,6 +5102,9 @@ func (c *chatTUI) renderToolCallSummaryLines(m store.Message, width int) []strin
 
 func (c *chatTUI) renderMessageLines(m store.Message, width int) []string {
 	kind, _ := m.Payload["kind"].(string)
+	if m.Role == "bash_execution" || kind == "bash_execution" {
+		return c.renderStoredShellExecution(m)
+	}
 	if m.Role == "tool_result" || kind == "tool_result" {
 		return c.renderToolResultLines(m)
 	}

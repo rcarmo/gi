@@ -17,6 +17,7 @@ import (
 	"github.com/rcarmo/gi/internal/codemode"
 	"github.com/rcarmo/gi/internal/config"
 	gimcp "github.com/rcarmo/gi/internal/mcp"
+	"github.com/rcarmo/gi/internal/toolargs"
 	"github.com/rcarmo/gi/internal/tools"
 	goai "github.com/rcarmo/go-ai"
 )
@@ -92,7 +93,8 @@ type mcpState struct {
 // servers in the background. Callers (the TUI and web entry points) opt in;
 // engines built for tests never read the user's mcp.json.
 func (e *Engine) EnableMCP() {
-	cfg := gimcp.LoadConfig(gimcp.UserConfigPath(), gimcp.ProjectConfigPath(e.runtimeCfg.WorkspaceRoot), false)
+	projectTrusted := config.EffectiveProjectTrust(e.runtimeCfg.WorkspaceRoot)
+	cfg := gimcp.LoadConfig(gimcp.UserConfigPath(), gimcp.ProjectConfigPath(e.runtimeCfg.WorkspaceRoot), projectTrusted)
 	for _, err := range cfg.Errors {
 		log.Printf("mcp: %v", err)
 	}
@@ -253,6 +255,9 @@ func (e *Engine) registerMCPTools(server string, list []*sdk.Tool) {
 	defer st.mu.Unlock()
 	for _, old := range st.byServer[server] {
 		e.tools.Unregister(old.Name)
+		if e.durableRegistry != nil {
+			e.durableRegistry.Remove(old.Name)
+		}
 		delete(st.owners, old.Name)
 	}
 	names := make([]string, 0, len(list))
@@ -282,6 +287,12 @@ func (e *Engine) registerMCPTools(server string, list []*sdk.Tool) {
 		reg.Deferred = mt.Exposure != gimcp.ExposureDirect
 		if err := e.tools.Register(reg); err != nil {
 			log.Printf("mcp: register %s: %v", mt.Name, err)
+			continue
+		}
+		if e.durableRegistry != nil {
+			if err := e.registerDurableMCPTool(mt, reg); err != nil {
+				log.Printf("mcp: register durable tool %s: %v", mt.Name, err)
+			}
 		}
 	}
 	st.byServer[server] = current
@@ -320,7 +331,7 @@ func (e *Engine) mcpRegisteredTool(mt mcpTool) tools.RegisteredTool {
 		// Scripts receive the whole CallToolResult (without _meta), as in Pi.
 		OutputSchema: codemode.MCPResultSchema(structured),
 		StructuredExecutor: func(ctx context.Context, _ tools.ToolRuntime, call goai.ToolCall) (json.RawMessage, bool, error) {
-			result, err := e.mcp.manager.CallTool(ctx, server, toolName, nonNilArgs(call.Arguments))
+			result, err := e.mcp.manager.CallTool(ctx, server, toolName, nonNilArgs(toolargs.Object(call.Arguments)))
 			if err != nil {
 				return nil, false, err
 			}
@@ -336,7 +347,7 @@ func (e *Engine) mcpRegisteredTool(mt mcpTool) tools.RegisteredTool {
 			return raw, result.IsError, nil
 		},
 		Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-			result, err := e.mcp.manager.CallTool(ctx, server, toolName, nonNilArgs(call.Arguments))
+			result, err := e.mcp.manager.CallTool(ctx, server, toolName, nonNilArgs(toolargs.Object(call.Arguments)))
 			if err != nil {
 				return "", err
 			}
@@ -466,12 +477,21 @@ func (e *Engine) updateMCPResourceToolsLocked() {
 	if !want {
 		for _, n := range names {
 			e.tools.Unregister(n)
+			if e.durableRegistry != nil {
+				e.durableRegistry.Remove(n)
+			}
 		}
 		return
 	}
 	for _, t := range e.mcpResourceTools() {
 		if err := e.tools.Register(t); err != nil {
 			log.Printf("mcp: register %s: %v", t.Name, err)
+			continue
+		}
+		if e.durableRegistry != nil {
+			if err := e.registerDurableHostTool(t); err != nil {
+				log.Printf("mcp: register durable resource tool %s: %v", t.Name, err)
+			}
 		}
 	}
 }
@@ -482,16 +502,16 @@ func (e *Engine) mcpResourceTools() []tools.RegisteredTool {
 	return []tools.RegisteredTool{
 		{Name: "list_mcp_resources", Description: "List resources offered by MCP servers.", Parameters: listParams, Source: "mcp", Kind: "read",
 			Executor: func(ctx context.Context, _ tools.ToolRuntime, call goai.ToolCall) (string, error) {
-				return e.listMCPResources(ctx, call.Arguments, false)
+				return e.listMCPResources(ctx, toolargs.Object(call.Arguments), false)
 			}},
 		{Name: "list_mcp_resource_templates", Description: "List resource URI templates offered by MCP servers.", Parameters: listParams, Source: "mcp", Kind: "read",
 			Executor: func(ctx context.Context, _ tools.ToolRuntime, call goai.ToolCall) (string, error) {
-				return e.listMCPResources(ctx, call.Arguments, true)
+				return e.listMCPResources(ctx, toolargs.Object(call.Arguments), true)
 			}},
 		{Name: gimcp.ReadResourceTool, Description: "Read an MCP resource by server and URI.", Parameters: readParams, Source: "mcp", Kind: "read",
 			Executor: func(ctx context.Context, rt tools.ToolRuntime, call goai.ToolCall) (string, error) {
-				server, _ := call.Arguments["server"].(string)
-				uri, _ := call.Arguments["uri"].(string)
+				server, _ := toolargs.Object(call.Arguments)["server"].(string)
+				uri, _ := toolargs.Object(call.Arguments)["uri"].(string)
 				if server == "" || uri == "" {
 					return "", errors.New("server and uri are required")
 				}

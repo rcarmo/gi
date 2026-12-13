@@ -36,7 +36,7 @@ func TestLiveProviderToolTurnPersistsReply(t *testing.T) {
 		Parameters: json.RawMessage(`{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}`),
 		Executor: func(_ context.Context, _ tools.ToolRuntime, call goai.ToolCall) (string, error) {
 			calls.Add(1)
-			if value, _ := call.Arguments["value"].(string); strings.Contains(value, "ping") {
+			if value, _ := call.Arguments.(map[string]any)["value"].(string); strings.Contains(value, "ping") {
 				return "probe_echo returned " + value, nil
 			}
 			return "probe_echo returned test value", nil

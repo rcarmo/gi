@@ -14,9 +14,9 @@ So this was the result. If you like `pi`, you should feel very much at home. If 
 
 Gi runs a terminal UI (the default) and a web UI (`gi -web`) from one pure-Go binary, with embedded web assets and SQLite-backed sessions, messages and turns. Builds use Go 1.27.2. Bun is needed to build the browser assets; there is no Node or Bun runtime dependency.
 
-The terminal targets Pi TUI 1.5.0 workflows and keybindings, with alignment acceptance in progress; [current alignment and remaining gaps](docs/internal/tui-pi-1.5-alignment.md) are recorded separately. The committed browser baseline follows Piclaw 3.3.0. Gi reuses pinned Piclaw web components and implements its own backend, adapters and host UI, so the applications are not interchangeable. Browser behaviour is measured against the shared [fixtures-vibes](https://github.com/rcarmo/fixtures-vibes) suite; the [feature and parity matrix][parity] has the latest results, the known differences and the open issues.
+The terminal targets Pi TUI 1.10.0, with pinned interaction and rendering acceptance. The [Pi 1.5.0 alignment notes](docs/internal/tui-pi-1.5-alignment.md) are historical. The committed browser baseline follows Piclaw 3.3.0. Gi reuses pinned Piclaw web components and implements its own backend, adapters and host UI, so the applications are not interchangeable. Browser behaviour is measured against the shared [fixtures-vibes](https://github.com/rcarmo/fixtures-vibes) suite; the [feature and parity matrix][parity] has the latest results, the known differences and the open issues.
 
-Model inference uses [`go-ai`](https://github.com/rcarmo/go-ai) **v1.4.0**, as recorded in `go.mod`. Integration evidence and limitations are in [the upgrade notes](docs/internal/go-ai-1.3.0.md).
+TUI and web model turns use the [`go-ai`](https://github.com/rcarmo/go-ai) **v1.10.0** durable harness. Gi opens a new journal (`<db>.durable-turns.sqlite`) and application view (`<db>.durable-view.sqlite`). Existing databases are left untouched; no sessions are imported. See the [durable turn cutover notes](docs/implementation/maintenance/durable-cutover.md) for storage details and remaining parity work.
 
 ## Features
 
@@ -140,7 +140,7 @@ That installs Go/Bun dependencies, installs Playwright Chromium, and builds `gi`
 | `make check-cross-build` | Optional local pure-Go builds for Linux/macOS amd64/arm64 and Windows amd64; release CI also builds Windows amd64/arm64 (built, not tested) |
 | `make test-tui-smoke` | tmux-driven TUI smoke test (artifacts under `test-results/tui-smoke/`) |
 | `make test-tui-gherkin` | TUI gherkin harness |
-| `make test-tui-pi150-reference` | Compare navigation/editor/hotkeys/scoped-models goldens with isolated published Pi 1.5.0 packages |
+| `make test-tui-pi1100-reference` | Compare navigation, editor keys, hotkeys and scoped models with isolated published Pi 1.10.0 packages |
 | `make test-upstream-alignment` | Three-repeat native dependency/TUI/transport/retry regressions; add `PROFILING=1` for release verification |
 | `make test-tui-regular` | Three-size native scrollback, selection/copy, draft/resize/session/exit/reopen checks |
 | `make test-tui-search` | Three-size fullscreen search, prompt-jump, draft/cursor and live-output checks |

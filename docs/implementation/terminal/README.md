@@ -12,6 +12,7 @@ Terminal ports, rendering changes, editor behaviour and native PTY verification.
 - [Gi TUI extension slots (PiSwift port, phase 1)](tui-extension-slots.md)
 - [Reordered inline prose in screenshot 3139](tui-inline-prose-2026-09-27.md)
 - [Inline model context in Alt-M](tui-model-metadata.md)
+- [Pi TUI 1.10.0 parity status and acceptance](tui-pi-1.10.0.md)
 - [Pi TUI 1.1.0 alignment](tui-pi-1.1.0.md)
 - [Pi-compatible fullscreen scrolling and redraws](tui-pi-scrolling.md)
 - [Terminal program status](tui-program-status.md)

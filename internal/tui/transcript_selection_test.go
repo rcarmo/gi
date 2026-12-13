@@ -531,3 +531,26 @@ func TestTranscriptSelectionDefaultClipboardAndExplicitOff(t *testing.T) {
 		})
 	}
 }
+
+func TestDoubleEscapeUsesPiAction(t *testing.T) {
+	c := sessionTestChat(t)
+	c.ensureInput()
+	c.input.Reset("")
+	c.cfg.DoubleEscapeAction = "tree"
+	if c.handleTranscriptEscape() {
+		t.Fatal("first Escape should not perform the Pi double action")
+	}
+	if !c.handleTranscriptEscape() {
+		t.Fatalf("double Escape did not trigger tree action: kind=%q", c.modelMenuKind)
+	}
+	c.closeModelMenu()
+	c.cfg.DoubleEscapeAction = "none"
+	c.lastEscape = time.Now().Add(-time.Second)
+	if c.handleTranscriptEscape() {
+		t.Fatal("stale Escape action was repeated")
+	}
+	c.lastEscape = time.Now()
+	if !c.handleTranscriptEscape() || c.modelMenuKind != "" {
+		t.Fatal("none double action did not consume Escape without opening UI")
+	}
+}

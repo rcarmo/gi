@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+
+	goai "github.com/rcarmo/go-ai"
 )
 
 type hookHostGroup struct {
@@ -172,7 +174,19 @@ func detachHookValue(value reflect.Value, depth int) (reflect.Value, error) {
 	case reflect.Struct:
 		out := reflect.New(value.Type()).Elem()
 		for i := 0; i < value.NumField(); i++ {
-			if value.Type().Field(i).PkgPath != "" {
+			field := value.Type().Field(i)
+			if field.PkgPath != "" {
+				// SDK streaming flags are private protocol state, not hook input.
+				// Strip only identified SDK flags; other hidden capabilities still fail closed.
+				if value.Type() == reflect.TypeFor[goai.ToolCall]() && field.Name == "streamingArguments" {
+					continue
+				}
+				if value.Type() == reflect.TypeFor[goai.ContentBlock]() && (field.Name == "streamingArguments" || field.Name == "toolArgumentDiagnostic" || field.Name == "toolArgumentTranscript") {
+					continue
+				}
+				if value.Type() == reflect.TypeFor[goai.Usage]() && field.Name == "jsonUnknownFields" {
+					continue
+				}
 				return reflect.Value{}, fmt.Errorf("hidden hook state in %s", value.Type())
 			}
 			child, err := detachHookValue(value.Field(i), depth+1)

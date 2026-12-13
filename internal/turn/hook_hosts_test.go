@@ -79,8 +79,8 @@ func TestHookResponseIsDetachedAndBudgetRespectsLongerParent(t *testing.T) {
 		t.Fatal("parent deadline disabled configured hook budget")
 	}
 	original.Payload["typed"].(map[string]string)["key"] = "late"
-	original.ToolCall.Arguments["command"] = "late"
-	if response.Payload["typed"].(map[string]string)["key"] != "original" || response.Payload["number"] != 17 || response.ToolCall.Arguments["command"] != "original" {
+	original.ToolCall.Arguments.(map[string]any)["command"] = "late"
+	if response.Payload["typed"].(map[string]string)["key"] != "original" || response.Payload["number"] != 17 || response.ToolCall.Arguments.(map[string]any)["command"] != "original" {
 		t.Fatal("response alias escaped", response)
 	}
 }

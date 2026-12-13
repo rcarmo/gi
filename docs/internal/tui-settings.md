@@ -11,10 +11,20 @@ The selector lists the Pi settings that gi implements, with Pi's labels,
 descriptions, values and order:
 
 - Auto-compact
+- Editor padding
+- Output padding
+- Autocomplete max items
+- Steering mode
+- Follow-up mode
 - Hide thinking
 - Quiet startup
+- Default project trust
+- Double-escape action
 - Tree filter mode (the filter `/tree` opens with; docs/internal/tui-tree.md)
 - TUI mode
+- Fullscreen exit output
+- Fullscreen scrollbar
+- Fullscreen copy on select
 - Fullscreen wheel scrolling
 - Theme (a submenu, below)
 
@@ -35,7 +45,7 @@ them to the global settings. Differences from Pi:
 
 Pi settings that gi does not implement are not listed, because they would
 have no effect. These include images, transport, cache warming, Mermaid,
-telemetry, project trust, padding and others.
+transport, image, cache and provider-specific controls that Gi does not implement yet. See the [parity audit](../implementation/terminal/tui-pi-1.10.0.md).
 
 **Theme** opens Pi's theme submenu (pi-tui's SettingsList submenus, Pi's
 `SelectSubmenu` and `ThemeSubmenu`; `settings_list.go`): one theme, or

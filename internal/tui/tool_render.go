@@ -217,7 +217,7 @@ var exitStatusPattern = regexp.MustCompile(`exit status (\d+)`)
 
 // renderPiBashBlock ports BashExecutionComponent for local `!!` commands.
 // Gi's local commands are not sent to the model, as Pi's `!!`, so the borders
-// use dim while the command keeps bashMode.
+// and command header both use dim.
 func (c *chatTUI) renderPiBashBlock(block transcriptRenderableBlock) *gotui.Element {
 	container := gotui.New(gotui.WithDirection(gotui.Column), gotui.WithWidthPercent(100))
 	c.registerBlockTarget(block.Key, container)
@@ -225,13 +225,14 @@ func (c *chatTUI) renderPiBashBlock(block transcriptRenderableBlock) *gotui.Elem
 	border := func() *gotui.Element {
 		return gotui.New(gotui.WithWidthPercent(100), gotui.WithHeight(1), gotui.WithWrap(false), gotui.WithText(strings.Repeat("─", width)), gotui.WithTextStyle(piFg(piDim)))
 	}
+	padding := c.outputPadding()
 	padded := func(el *gotui.Element) *gotui.Element {
-		row := gotui.New(gotui.WithDirection(gotui.Column), gotui.WithWidthPercent(100), gotui.WithPaddingTRBL(0, 1, 0, 1))
+		row := gotui.New(gotui.WithDirection(gotui.Column), gotui.WithWidthPercent(100), gotui.WithPaddingTRBL(0, padding, 0, padding))
 		row.AddChild(el)
 		return row
 	}
 	container.AddChild(border())
-	container.AddChild(padded(textRow(gotui.TextSpan{Text: block.Header, Style: piFg(piBashMode).Bold()})))
+	container.AddChild(padded(textRow(gotui.TextSpan{Text: block.Header, Style: piFg(piDim).Bold()})))
 	var output []string
 	exitCode := ""
 	for _, line := range block.Body {

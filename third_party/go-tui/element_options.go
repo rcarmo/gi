@@ -178,10 +178,17 @@ func WithMarginTRBL(top, right, bottom, left int) Option {
 
 // --- Visual Options ---
 
-// WithBorder sets the border style (e.g., BorderSingle, BorderRounded).
+// WithBorder sets uniform border style (e.g., BorderSingle, BorderRounded) on all sides.
 func WithBorder(style BorderStyle) Option {
 	return func(e *Element) {
-		e.border = style
+		e.border = BorderAll(style)
+	}
+}
+
+// WithBorderTRBL sets border style using CSS order: Top, Right, Bottom, Left.
+func WithBorderTRBL(top, right, bottom, left BorderStyle) Option {
+	return func(e *Element) {
+		e.border = Borders{Top: top, Right: right, Bottom: bottom, Left: left}
 	}
 }
 
@@ -266,9 +273,8 @@ func WithTextAlign(align TextAlign) Option {
 // --- Focus Options ---
 
 // WithOnFocus sets the callback for when this element gains focus.
-// The handler receives the element as its first parameter (self-inject).
 // Implicitly sets focusable = true and tabStop = true.
-func WithOnFocus(fn func(*Element)) Option {
+func WithOnFocus(fn func()) Option {
 	return func(e *Element) {
 		e.focusable = true
 		e.tabStop = true
@@ -277,13 +283,30 @@ func WithOnFocus(fn func(*Element)) Option {
 }
 
 // WithOnBlur sets the callback for when this element loses focus.
-// The handler receives the element as its first parameter (self-inject).
 // Implicitly sets focusable = true and tabStop = true.
-func WithOnBlur(fn func(*Element)) Option {
+func WithOnBlur(fn func()) Option {
 	return func(e *Element) {
 		e.focusable = true
 		e.tabStop = true
 		e.onBlur = fn
+	}
+}
+
+// --- Hover Options ---
+
+// WithOnMouseEnter sets the callback for when the pointer moves onto this
+// element or one of its descendants.
+func WithOnMouseEnter(fn func()) Option {
+	return func(e *Element) {
+		e.onMouseEnter = fn
+	}
+}
+
+// WithOnMouseLeave sets the callback for when the pointer moves off this
+// element and all of its descendants.
+func WithOnMouseLeave(fn func()) Option {
+	return func(e *Element) {
+		e.onMouseLeave = fn
 	}
 }
 
@@ -348,6 +371,7 @@ func WithScrollOffset(x, y int) Option {
 	return func(e *Element) {
 		e.scrollX = x
 		e.scrollY = y
+		e.scrollOffsetSet = true
 	}
 }
 
@@ -383,6 +407,14 @@ func WithScrollbarThumbStyle(style Style) Option {
 func WithScrollbarHidden(hidden bool) Option {
 	return func(e *Element) {
 		e.scrollbarHidden = hidden
+	}
+}
+
+// WithScrollbarAlways reserves and draws the vertical scrollbar even when the
+// content fits. It is useful for stable full-screen transcript width.
+func WithScrollbarAlways(always bool) Option {
+	return func(e *Element) {
+		e.scrollbarAlways = always
 	}
 }
 

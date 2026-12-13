@@ -94,3 +94,27 @@ func TestExternalEditorRoundTrip(t *testing.T) {
 		t.Fatal("a failing editor replaced the draft")
 	}
 }
+
+func TestAppKeysUsePiOverrides(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GI_CODING_AGENT_DIR", dir)
+	previous := defaultPiKeys
+	t.Cleanup(func() { defaultPiKeys = previous })
+	if err := os.WriteFile(filepath.Join(dir, "keybindings.json"), []byte(`{"app.model.select":"alt+m","app.message.copy":"alt+c","app.thinking.toggle":"alt+t"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := reloadPiKeyBindings(); err != nil {
+		t.Fatal(err)
+	}
+	c := sessionTestChat(t)
+	c.cfg.WorkspaceRoot = t.TempDir()
+	c.cfg.EnabledModels = []string{"test"}
+	pressAppKey(t, c, gotui.KeyEvent{Key: gotui.KeyRune, Rune: 't', Mod: gotui.ModAlt})
+	if !c.cfg.HideThinkingBlock {
+		t.Fatal("custom app.thinking.toggle was not applied")
+	}
+	pressAppKey(t, c, gotui.KeyEvent{Key: gotui.KeyRune, Rune: 'm', Mod: gotui.ModAlt})
+	if c.modelMenuKind != "model" {
+		t.Fatalf("custom app.model.select did not open model menu: %q", c.modelMenuKind)
+	}
+}

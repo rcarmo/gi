@@ -215,7 +215,7 @@ func (c *chatTUI) scopedModelsKeys() gotui.KeyMap {
 	}
 	search := func(query string) {
 		s.query = query
-		s.selected = min(s.selected, max(0, len(s.items())-1))
+		s.selected = 0
 		c.markDirty()
 	}
 	return gotui.KeyMap{

@@ -2,6 +2,8 @@ package tui
 
 import (
 	"reflect"
+	"slices"
+	"sync"
 
 	"github.com/grindlemire/go-tui/internal/debug"
 )
@@ -22,9 +24,27 @@ type mountKey struct {
 type mountState struct {
 	cache       map[mountKey]Component
 	cleanups    map[mountKey]func()
-	activeKeys  map[mountKey]bool // Marked during render, swept after
-	persistKeys map[mountKey]bool // keys that survive sweep even when not rendered
+	activeKeys  map[mountKey]bool       // Marked during render, swept after
+	persistKeys map[mountKey]bool       // keys that survive sweep even when not rendered
+	watchStops  map[mountKey]*watchStop // closed on evict to stop the instance's watchers
+	pending     []pendingWatchers       // mounted this frame; started after layout
 }
+
+// pendingWatchers are an instance's watchers waiting for the frame's layout.
+type pendingWatchers struct {
+	key mountKey
+	ws  []Watcher
+}
+
+// watchStop stops one instance's watchers. evict closes it on the main loop,
+// so handlers already queued see it closed and skip; ending the root session
+// closes it too.
+type watchStop struct {
+	ch   chan struct{}
+	once sync.Once
+}
+
+func (s *watchStop) close() { s.once.Do(func() { close(s.ch) }) }
 
 // newMountState creates a new mountState with initialized maps.
 func newMountState() *mountState {
@@ -33,6 +53,7 @@ func newMountState() *mountState {
 		cleanups:    make(map[mountKey]func()),
 		activeKeys:  make(map[mountKey]bool),
 		persistKeys: make(map[mountKey]bool),
+		watchStops:  make(map[mountKey]*watchStop),
 	}
 }
 
@@ -78,21 +99,7 @@ func (a *App) mount(parent Component, key any, factory func() Component) *Elemen
 		} else {
 			instance = factory()
 		}
-		ms.cache[k] = instance
-		debug.Log("Mount: NEW component at key %v, type %T", key, instance)
-
-		// Bind app before Init so state/events are wired up
-		if binder, ok := instance.(AppBinder); ok {
-			binder.BindApp(app)
-		}
-
-		// Call Init() if component implements Initializer
-		if init, ok := instance.(Initializer); ok {
-			cleanup := init.Init()
-			if cleanup != nil {
-				ms.cleanups[k] = cleanup
-			}
-		}
+		app.attach(k, instance)
 	} else {
 		// Component is cached - check if it can receive updated props.
 		// fresh was already constructed (and type-checked) above.
@@ -112,6 +119,99 @@ func (a *App) mount(parent Component, key any, factory func() Component) *Elemen
 	el := instance.Render(a)
 	el.component = instance
 	return el
+}
+
+// attach caches a newly mounted instance, binds it to the app, runs its Init,
+// and queues its watchers to start once the frame is laid out.
+func (a *App) attach(k mountKey, instance Component) {
+	ms := a.mounts
+	ms.cache[k] = instance
+	debug.Log("Mount: NEW component at key %v, type %T", k.key, instance)
+
+	// Bind app before Init so state/events are wired up
+	if binder, ok := instance.(AppBinder); ok {
+		binder.BindApp(a)
+	}
+	if init, ok := instance.(Initializer); ok {
+		if cleanup := init.Init(); cleanup != nil {
+			ms.cleanups[k] = cleanup
+		}
+	}
+	if ws := instanceWatchers(instance); len(ws) > 0 {
+		ms.pending = append(ms.pending, pendingWatchers{key: k, ws: ws})
+	}
+}
+
+// startPendingWatchers starts the watchers of instances mounted this frame.
+// It runs after layout, like root watchers, so a first OnChange call sees
+// refs and sizes.
+func (a *App) startPendingWatchers() {
+	ms := a.mounts
+	for _, p := range ms.pending {
+		stop := &watchStop{ch: make(chan struct{})}
+		ms.watchStops[p.key] = stop
+		go func(root <-chan struct{}) {
+			select {
+			case <-root:
+				stop.close()
+			case <-stop.ch:
+			}
+		}(a.rootWatcherCh)
+		for _, w := range p.ws {
+			w.Start(a.watcherQueue, stop.ch)
+		}
+	}
+	ms.pending = nil
+}
+
+// MountInstance renders a component the caller already holds, mounting that
+// exact instance at (parent, key). Generated code calls it for @expr, so a
+// component kept in a field gets the same treatment as one from
+// @Component(...): its KeyMap and HandleMouse take part in dispatch, Init runs
+// when it first appears, and its cleanup runs when it stops being rendered.
+// Pointer components are keyed by the instance alone, so reordering them or
+// moving one to another parent never remounts it, and an instance rendered at
+// several sites is mounted once. Other values are keyed by (parent, key), and
+// a different value there unmounts the old one first. An *Element renders as
+// itself.
+func (a *App) MountInstance(parent Component, key any, c Component) *Element {
+	if el, ok := c.(*Element); ok {
+		return el
+	}
+	ms := a.mounts
+	if reflect.ValueOf(c).Kind() == reflect.Pointer {
+		parent, key = nil, instanceKey{c}
+	}
+	k := mountKey{parent: parent, key: key}
+	ms.activeKeys[k] = true
+	if cached, ok := ms.cache[k]; ok && !sameInstance(cached, c) {
+		ms.evict(k)
+	}
+	if _, ok := ms.cache[k]; !ok {
+		a.attach(k, c)
+	} else if binder, ok := c.(AppBinder); ok {
+		binder.BindApp(a)
+	}
+	el := c.Render(a)
+	el.component = c
+	return el
+}
+
+// instanceKey keys a mount by component identity rather than call site.
+type instanceKey struct{ c Component }
+
+// sameInstance reports whether two components are the same instance: the
+// same pointer for pointer types, equal values for comparable ones.
+func sameInstance(x, y Component) bool {
+	vx, vy := reflect.ValueOf(x), reflect.ValueOf(y)
+	if vx.Type() != vy.Type() {
+		return false
+	}
+	switch vx.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Chan, reflect.Func, reflect.UnsafePointer:
+		return vx.Pointer() == vy.Pointer()
+	}
+	return vx.Comparable() && vx.Equal(vy)
 }
 
 // Mount creates or retrieves a cached component instance and returns
@@ -160,5 +260,10 @@ func (ms *mountState) evict(key mountKey) {
 		cleanup()
 		delete(ms.cleanups, key)
 	}
+	if stop, ok := ms.watchStops[key]; ok {
+		stop.close()
+		delete(ms.watchStops, key)
+	}
+	ms.pending = slices.DeleteFunc(ms.pending, func(p pendingWatchers) bool { return p.key == key })
 	delete(ms.cache, key)
 }
