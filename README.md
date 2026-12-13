@@ -192,7 +192,9 @@ The current TUI uses `go-tui`, supports terminal resize handling through the run
 
 ## Web UI
 
-Gi owns the Classic web UI in [`ui/classic/`](ui/classic/README.md). Sessions and Explorer share the workbench sidebar, and Plan and Settings open as tabs. These surfaces use existing Gi APIs and SSE events; the frontend does not require Piclaw v4’s backend.
+Gi owns the Classic web UI in [`ui/classic/`](ui/classic/README.md). Sessions and the Pierre file tree share the workbench sidebar, and Plan and Settings open as tabs. The frontend uses Gi’s APIs and SSE events; it does not require Piclaw’s backend.
+
+The workbench displays live Linux CPU, RAM, process RSS, swap, buffer cache and I/O pressure where available. On narrow screens the meters move to the status bar when the drawer closes. Signed-in browser owners can also open **Allowances** to view reported limits and credits for supported provider accounts. Gi reads these separately from resource metrics and never sends an inference request to populate the panel.
 
 Workspace tabs are read-only previews with [retained conversation return and keyboard/touch navigation](docs/implementation/web/workspace-tab-transitions.md). [Workspace editors](docs/implementation/web/workspace-editor-acceptance.md) support revision-safe saves, retained dirty buffers, Save copy and reviewed overwrite. [Terminal tabs, popouts and docking](docs/implementation/web/web-terminal-acceptance.md) are supported. Composer padding and picker outer bounds follow a [pinned Classic reference](docs/implementation/web/picker-geometry.md), with a documented narrow-desktop containment correction. Session-strip/catalogue structure and full visual styling still differ from Piclaw. The reproduced startup/new-chat focus and loading-retry failures are fixed and covered by [first-Return journeys](docs/implementation/web/startup-return-journeys.md); broader keyboard and visual parity remains open. The [UX audit][audit] records those gaps and the limits of existing tests.
 

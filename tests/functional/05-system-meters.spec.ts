@@ -53,18 +53,37 @@ test.describe('System meters', () => {
     expect(typeof metrics.ram_percent).toBe('number');
   });
 
-  test('enabled system meters HUD is visible and exposes live CPU and RAM', async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('piclaw_system_meters_enabled', 'true');
-      localStorage.setItem('piclaw_system_meters_collapsed', 'false');
+  test('workbench polls live meters and moves them from the desktop rail to the phone status bar', async ({ page }) => {
+    const samples: Array<{ cpu_percent: number; ram_percent: number }> = [];
+    page.on('response', async response => {
+      if (response.ok() && new URL(response.url()).pathname === '/api/system-metrics') {
+        samples.push(await response.json());
+      }
     });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(BASE_URL);
     await waitForAppShell(page);
-    const hud = page.locator('.system-meters-hud');
-    await expect(hud).toBeVisible();
-    await expect(hud.getByRole('button', { name: /System meters/i }).filter({hasText:/^CPU/})).toHaveAttribute('aria-expanded', 'true');
-    await expect(hud.locator('.system-meters-row.cpu')).toContainText('CPU');
-    await expect(hud.locator('.system-meters-row.ram')).toContainText('RAM');
-    await expect(hud.locator('.system-meters-row.cpu .system-meters-value')).toContainText('%');
+    const sidebar = page.locator('.workbench-sidebar-footer');
+    const statusbar = page.getByRole('contentinfo', { name: 'Status bar' });
+    const meters = (scope: typeof sidebar) => scope.getByRole('group', { name: 'System meters' });
+    await expect(meters(sidebar).locator('.system-meters-row.cpu')).toContainText(/CPU.*%/);
+    await expect(meters(sidebar).locator('.system-meters-row.ram')).toContainText(/RAM.*%/);
+    await expect(meters(statusbar)).toHaveCount(0);
+    await expect.poll(() => samples.length).toBeGreaterThanOrEqual(2);
+    expect(samples.every(s => s.cpu_percent >= 0 && s.cpu_percent <= 100 && s.ram_percent > 0 && s.ram_percent <= 100)).toBe(true);
+
+    await page.getByRole('button', { name: 'System meters', exact: true }).click();
+    await expect(meters(sidebar)).toHaveCount(0);
+    await page.getByRole('button', { name: 'System meters', exact: true }).click();
+    await expect(meters(sidebar)).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(meters(sidebar)).toHaveCount(0);
+    await expect(meters(statusbar)).toContainText(/CPU.*RAM/);
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    const toggle = page.getByRole('menuitemcheckbox', { name: 'System meters' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
+    await expect(meters(statusbar)).toHaveCount(0);
   });
 });

@@ -33,6 +33,7 @@ type Server struct {
 	store                 *store.Store
 	turns                 *turn.Engine
 	mcpSignIns            webMCPSignIns // /mcp login sign-ins waiting for a redirect
+	allowances            *inference.ProviderAllowanceService
 	cfg                   config.RuntimeConfig
 	mux                   *http.ServeMux
 	avatarMu              sync.Mutex // guards the /agent-avatar override and decoded cache
@@ -64,6 +65,7 @@ func New(s *store.Store, t *turn.Engine, cfg config.RuntimeConfig) *Server {
 		cfg:             cfg,
 		terminals:       newTerminalManager(),
 		vnc:             newVNCManager(cfg),
+		allowances:      inference.NewProviderAllowanceService(),
 		sidePromptSlots: make(chan struct{}, 4),
 		fileOpens:       newFileOpenRequests(),
 		mux:             http.NewServeMux(),
@@ -256,6 +258,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/sse/topics", guard(s.handleTopicSSE))
 	s.mux.HandleFunc("/api/system-metrics", guard(s.handleSystemMetrics))
 	s.mux.HandleFunc("/agent/system-metrics", guard(s.handleSystemMetrics))
+	s.mux.HandleFunc("/agent/subscription-allowances", s.handleSubscriptionAllowances)
 	s.mux.HandleFunc("/api/tools", guard(s.handleTools))
 	s.mux.HandleFunc("/api/tools/execute", guard(s.handleToolExecute))
 	s.mux.HandleFunc(connectivityRoutePrefix, guard(s.handleConnectivityRoutes))

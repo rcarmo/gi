@@ -135,3 +135,29 @@ test('mobile workbench drawer, menu and composer have no horizontal overflow', a
   await explorer.click();
   await expect(page.getByRole('tabpanel', { name: 'Explorer' })).toBeVisible();
 });
+
+test('provider allowances render independently of resource meters and can be refreshed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-01T00:00:00Z'));
+  await page.route('**/agent/subscription-allowances?*', route => route.fulfill({ json: {
+    accounts: [{ provider: 'openai', stale: false, error: null, usage: {
+      plan: 'Plus', checkedAt: '2026-12-01T00:00:00Z', allowed: true, limitReached: false,
+      windows: [{ limitName: 'Codex', meteredFeature: null, kind: 'primary', usedPercent: 42, durationSeconds: 18000, resetsAt: '2026-12-01T03:00:00Z' }],
+    } }],
+  } }));
+  await page.goto('/');
+  const panel = page.getByRole('region', { name: 'Allowances', exact: true });
+  const toggle = page.getByRole('button', { name: /^Subscription allowances\./ });
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('42%');
+  await expect(page.getByRole('group', { name: 'System meters' })).toBeVisible();
+  await expect(panel).toHaveScreenshot('provider-allowances.png', { maxDiffPixels: 150 });
+  const refresh = page.waitForRequest(request => request.url().includes('/agent/subscription-allowances?') && new URL(request.url()).searchParams.get('refresh') === '1');
+  await panel.getByRole('button', { name: 'Refresh allowances' }).click();
+  await refresh;
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'System meters' })).toBeVisible();
+  await toggle.click();
+  await expect(panel).toContainText('42%');
+});

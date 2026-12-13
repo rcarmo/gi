@@ -191,9 +191,9 @@ Visual/UX parity is achieved when the Gi-owned fixture suite verifies:
 
 ## Verification
 
-`make test-web-v4-visual` builds Gi, starts a loopback-only provider and Gi instance in tmux, and runs four Chromium tests serially. It seeds a workspace file and isolated sessions for a completed response, a tool call, a failed turn and an empty conversation. The tests cover the activity rail, Explorer, Plan, Settings, menu, mobile drawer and composer. They check draft retention, that opening a file does not attach it automatically, and that scripts, CSS and fonts load without browser errors.
+`make test-web-v4-visual` builds Gi, starts a loopback-only provider and Gi instance in tmux, and runs five Chromium tests serially. It seeds a workspace file and isolated sessions for a completed response, a tool call, a failed turn and an empty conversation. The tests cover the activity rail, Explorer, Plan, Settings, menu, mobile drawer and composer. They check draft retention, that opening a file does not attach it automatically, and that scripts, CSS and fonts load without browser errors.
 
-The seven Linux Chromium baselines live in `tests/web-v4-visual/snapshots/chromium/`. The provider and meter values are deterministic; temporary workspace paths and build IDs are replaced in screenshots. Update baselines only after inspecting the differences:
+The eight Linux Chromium baselines live in `tests/web-v4-visual/snapshots/chromium/`. The provider and meter values are deterministic; temporary workspace paths and build IDs are replaced in screenshots. Update baselines only after inspecting the differences:
 
 ```sh
 make test-web-v4-visual
@@ -203,3 +203,13 @@ make test-web-v4-visual PLAYWRIGHT_ARGS=--update-snapshots
 Use a writable `PLAYWRIGHT_BROWSERS_PATH`, or leave it unset to use Gi’s project scratch cache. The test stops both fixture processes when finished. Results go to the run’s `results/web-v4-visual` directory.
 
 The full legacy `make test-ux` suite is separate. A comparison on pre-port `ab0f1aa8` reproduced the `test-model` turn failure and the conversation fixture’s missing legacy `messages` table. WebKit was not runnable on this host without additional system libraries. The targeted v4 checks do not claim a clean full Chromium/WebKit matrix.
+
+## Follow-up: live meters and allowances
+
+The file tree is rendered by `@pierre/trees` via Piclaw’s `workspace-tree/pierre-tree.ts`; Gi supplies its workspace API, including lazy subtree loading.
+
+The resource panel polls Gi’s `/api/system-metrics` while visible. On Linux it reports CPU, RAM, process RSS, swap, buffer cache and I/O pressure where available. PSI is time stalled, not device utilisation. The panel follows the sidebar on desktop and the status bar when the drawer is closed. `make test-ux PLAYWRIGHT_ARGS="--grep 'System meters'"` uses the real local API; the screenshot fixtures use deterministic readings.
+
+The allowances panel and pacing helpers come from [Piclaw `29d7f1ef5`](https://github.com/rcarmo/piclaw/tree/29d7f1ef53c37aa784a82c13c5230763c2adfd42). Gi’s server adapts the account responses for Anthropic, ChatGPT/Codex OAuth, GitHub Copilot, OpenCode Go, Radius and xAI. Only a same-origin signed-in browser owner can query them. Browser clients receive normalised limits and balances, never tokens or raw provider responses. The server uses fixed account endpoints, refuses redirects, backs off on rate limiting and invalidates cached data when credentials change. The account reads do not submit prompts. Providers can change or deny usage access; Gi shows unavailable or stale data rather than estimating missing limits from local token totals.
+
+The Playwright allowance fixture stubs the upstream data. Go tests cover response normalisation, cache rotation, redirects and the owner-only route without contacting real accounts.
