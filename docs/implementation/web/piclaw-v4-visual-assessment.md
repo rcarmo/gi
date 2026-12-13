@@ -202,7 +202,7 @@ make test-web-v4-visual PLAYWRIGHT_ARGS=--update-snapshots
 
 Use a writable `PLAYWRIGHT_BROWSERS_PATH`, or leave it unset to use Gi’s project scratch cache. The test stops both fixture processes when finished. Results go to the run’s `results/web-v4-visual` directory.
 
-The full legacy `make test-ux` suite is separate. A comparison on pre-port `ab0f1aa8` reproduced the `test-model` turn failure and the conversation fixture’s missing legacy `messages` table. WebKit was not runnable on this host without additional system libraries. The targeted v4 checks do not claim a clean full Chromium/WebKit matrix.
+The functional `make test-ux` suite is separate. It now runs the durable engine with a loopback provider instead of the retired `test-model` sentinel. Conversation projection fixtures seed only the test application view; the browser recovery checks use real failed streams and queued turns. Closed and interrupted checkpoint boundaries remain covered by the Go durability tests. Chromium and WebKit HTTP-delivery cases bypass host proxies so they still exercise an actual insecure origin.
 
 ## Follow-up: live meters and allowances
 

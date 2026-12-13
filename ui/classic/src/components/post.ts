@@ -37,7 +37,7 @@ import {
     type PostAside,
 } from './post-highlights.js';
 import { buildSpeakablePostText, getSpeechPlaybackState, isSpeechSynthesisSupported, speakPostText, stopSpeechPlayback, subscribeSpeechPlayback } from './post-speech.ts';
-import { copyPlainTextSelectionFromElement, copyTextToClipboard, readSessionStorageFlagBestEffort, resolveLinkPreviewSiteName, writeClipboardDataViaExecCommand, writeSessionStorageFlagBestEffort } from './post-runtime-safety.js';
+import { copyPlainTextSelectionFromElement, copyTextToClipboard, readSessionStorageFlagBestEffort, resolveLinkPreviewSiteName, writeClipboardDataViaExecCommand, writeSessionStorageFlagBestEffort } from '../gi-clipboard-safety.js';
 
 const PROTECTED_RECOVERY_CONTROL_INTENT = 'protected_recovery_continuation';
 const PROTECTED_RECOVERY_CONTROL_LABEL = 'Recovery resumed with execution tools';

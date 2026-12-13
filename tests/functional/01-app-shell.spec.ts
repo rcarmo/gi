@@ -228,7 +228,7 @@ test('rapid reverse timeline swipe restores its originating session draft', asyn
 test('active status-panel fixture shares session swipe navigation without submitting the draft', async ({ page, request }) => {
   const create = async (name: string) => { const r = await request.post('/api/sessions', { data: { agent_id: `functional-status-${name}-${Date.now()}` } }); expect(r.status()).toBe(201); return (await r.json()).id; };
   const a = await create('a'), b = await create('b');
-  expect((await request.post(`/api/sessions/${a}/prompt`, { data: { prompt: 'native status history', model: 'test-model' } })).status()).toBe(202);
+  expect((await request.post(`/api/sessions/${a}/prompt`, { data: { prompt: 'native status history', model: 'openai/test-model' } })).status()).toBe(202);
   await expect.poll(async () => ((await (await request.get(`/api/sessions/${a}/turns`)).json()).turns || [])[0]?.status).toBe('completed');
   await page.addInitScript(id => { localStorage.setItem('gi_session_id',id); Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone Safari'}); },a);
   // Idle no longer manufactures a pane; use an explicitly active snapshot.
@@ -249,19 +249,19 @@ test('active status-panel fixture shares session swipe navigation without submit
   expect((await (await request.get(`/api/sessions/${b}/turns`)).json()).turns || []).toHaveLength(0);
 });
 
-test('native timeline controls and modal fields receive their own keyboard events', async ({ page, request }) => {
+test('native timeline controls and Settings fields receive their own keyboard events', async ({ page, request }) => {
   const create = await request.post('/api/sessions', {data:{agent_id:`functional-keys-${Date.now()}`}}); expect(create.status()).toBe(201); const {id} = await create.json();
-  const sent = await request.post(`/api/sessions/${id}/prompt`, {data:{prompt:'functional native key target',model:'test-model'}}); expect(sent.status()).toBe(202);
+  const sent = await request.post(`/api/sessions/${id}/prompt`, {data:{prompt:'functional native key target',model:'openai/test-model'}}); expect(sent.status()).toBe(202);
   await expect.poll(async () => (await (await request.get(`/api/sessions/${id}/turns`)).json()).turns?.[0]?.status).toBe('completed');
   await page.addInitScript(id => localStorage.setItem('gi_session_id',id),id); await page.goto(BASE_URL); await waitForAppShell(page);
   const copy=page.locator('.post').first().getByRole('button',{name:'Copy message',exact:true});await copy.focus();
   await copy.evaluate(el=>{(window as any).__functionalKeys=[];el.addEventListener('keydown',e=>(window as any).__functionalKeys.push(e.key));});
   await copy.press('q');expect(await page.evaluate(()=>(window as any).__functionalKeys)).toEqual(['q']);await expect(page.locator('.timeline-quick-actions')).toHaveCount(0);
   await page.getByRole('button',{name:'Open model picker',exact:true}).click();const popup=page.getByRole('listbox',{name:'Models',exact:true});await expect(popup).toBeVisible();
-  const active=await popup.locator('[aria-selected="true"]').textContent();await page.keyboard.press('Control+,');const dialog=page.getByRole('dialog',{name:'Settings',exact:true}),name=dialog.getByLabel('Assistant display name',{exact:true});await name.focus();
+  const active=await popup.locator('[aria-selected="true"]').textContent();await page.keyboard.press('Control+,');const dialog=page.getByRole('region',{name:'Settings',exact:true}),name=dialog.getByLabel('Assistant display name',{exact:true});await name.focus();
   await name.evaluate(el=>{(window as any).__functionalKeys=[];el.addEventListener('keydown',e=>(window as any).__functionalKeys.push(e.key));});
   await name.press('q');await name.press('ArrowDown');expect(await page.evaluate(()=>(window as any).__functionalKeys)).toEqual(['q','ArrowDown']);expect(await popup.locator('[aria-selected="true"]').textContent()).toBe(active);
-  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(popup).toBeVisible();await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(dialog).toHaveCount(0);
   expect((await (await request.get(`/api/sessions/${id}/turns`)).json()).turns).toHaveLength(1);
 });
 

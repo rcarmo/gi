@@ -30,8 +30,8 @@ test.describe('Config and session', () => {
     expect(cfg.default_provider).toBeTruthy();
     expect(Array.isArray(cfg.provider_options)).toBeTruthy();
     expect(Array.isArray(cfg.model_options)).toBeTruthy();
-    expect(cfg.provider_options.some((provider: any) => provider.id === 'test')).toBeTruthy();
-    expect(cfg.model_options.some((model: any) => model.label === 'test/test-model' || model.label === 'test-model')).toBeTruthy();
+    expect(cfg.provider_options.some((provider: any) => provider.id === 'openai')).toBeTruthy();
+    expect(cfg.model_options.some((model: any) => model.label === 'openai/test-model')).toBeTruthy();
   });
 
   test('at least one session exists after page load', async ({ page, request }) => {

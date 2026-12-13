@@ -108,7 +108,7 @@ test('Native terminal SSE frames retain their session and turn identity',async({
   source.addEventListener('connected',()=>resolve(),{once:true});source.onerror=()=>reject(new Error('SSE connection failed'));
  }),session.id);
  try{
-  const accepted=await request.post(`${BASE_URL}/api/sessions/${session.id}/prompt`,{data:{prompt:'SSE identity proof',model:'test-model'}});expect(accepted.ok()).toBe(true);const turn=await accepted.json();
+  const accepted=await request.post(`${BASE_URL}/api/sessions/${session.id}/prompt`,{data:{prompt:'SSE identity proof',model:'openai/test-model'}});expect(accepted.ok()).toBe(true);const turn=await accepted.json();
   await expect.poll(()=>page.evaluate(()=>(window as any).__identityFrames.some((frame:any)=>frame.type==='new_post'&&frame.data.is_bot_message))).toBe(true);
   const frames=await page.evaluate(()=>(window as any).__identityFrames);
   const reply=frames.find((frame:any)=>frame.type==='new_post'&&frame.data.is_bot_message);

@@ -3,6 +3,14 @@ import {spawnSync} from 'node:child_process';
 import {resolve, join} from 'node:path';
 import {BASE_URL} from './helpers';
 
+function projectionDatabase() {
+ const run = process.env.GI_TEST_RUN_ROOT;
+ if (!run || !process.env.GI_TEST_DB || resolve(process.env.GI_TEST_DB) !== join(run, 'instance', 'gi.db')) {
+  throw new Error('Use make test-generation-ready-web or make test-ux with the owned fixture');
+ }
+ return `${process.env.GI_TEST_DB}.durable-view.sqlite`;
+}
+
 for(const name of ['chromium','webkit'] as const)test(`${name} conversation excludes tool internals, attributes notices and clears idle activity`,async()=>{
  const browser=await ({chromium,webkit}[name]).launch({headless:true});const page=await browser.newPage();const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const api=page.request;const created=await api.post(BASE_URL+'/api/sessions',{data:{agent_id:`projection-${name}`,title:`projection-${name}`}});expect(created.ok()).toBe(true);const {id}=await created.json();
@@ -11,7 +19,7 @@ for(const name of ['chromium','webkit'] as const)test(`${name} conversation excl
  const quote=(s:string)=>`'${s.replaceAll("'","''")}'`;
  const values=rows.map(([key,role,content,payload],i)=>`(${quote(message(key))},${quote(id)},${quote(role)},${quote(content)},${quote(JSON.stringify(payload))},'2026-01-01T00:00:0${i}Z')`).join(',');
  // This target is run only by make test-ux, against its fresh isolated DB.
- const db=resolve(process.env.GI_TEST_DB||join(process.env.GI_TEST_RUN_ROOT!, 'instance', 'gi.db'));const seed=spawnSync('sqlite3',['-cmd','.timeout 5000',db,`insert into messages(id,session_id,role,content,payload_json,created_at) values ${values};`],{encoding:'utf8'});expect(seed.status,seed.stderr).toBe(0);
+ const db = projectionDatabase();const seed=spawnSync('sqlite3',['-cmd','.timeout 5000',db,`insert into messages(id,session_id,role,content,payload_json,created_at) values ${values};`],{encoding:'utf8'});expect(seed.status,seed.stderr).toBe(0);
  await page.addInitScript(s=>{localStorage.setItem('gi_session_id',s);const Native=window.EventSource;(window as any).__conversationStreams=[];window.EventSource=class extends Native{constructor(url:string|URL,options?:EventSourceInit){super(url,options);(window as any).__conversationStreams.push(this)}};},id);
  let active=false;
  await page.route(`**/api/sessions/${id}/activity`,r=>r.fulfill({json:{status:active?'running':'idle',phase:active?'running':'failed',turn_id:'fixture-turn',tool:{tool_call_id:'old',name:'shell',state:'completed',duration_ms:0}}}));
@@ -63,7 +71,7 @@ for (const name of ['chromium', 'webkit'] as const) test(`${name} failed provide
    provider_message: {role: 'assistant', content: [], stopReason: 'error', errorMessage: 'provider failed'},
    provider_partial: {role: 'assistant', content: [{type: 'text', text: content}, {type: 'thinking', thinkingSignature: 'PRIVATE_PARTIAL_SIGNATURE'}, {type: 'toolCall', name: 'shell', arguments: {secret: 'PRIVATE_TOOL_PREFIX'}}]}};
   const quote = (s: string) => `'${s.replaceAll("'", "''")}'`;
-  const db = resolve(process.env.GI_TEST_DB || join(process.env.GI_TEST_RUN_ROOT!, 'instance', 'gi.db'));
+  const db = projectionDatabase();
   const seed = spawnSync('sqlite3', ['-cmd', '.timeout 5000', db, `insert into messages(id,session_id,role,content,payload_json,created_at) values(${quote(rowId)},${quote(id)},'assistant',${quote(content)},${quote(JSON.stringify(payload))},'2026-01-02T00:00:00Z');`], {encoding: 'utf8'});
   expect(seed.status, seed.stderr).toBe(0);
   await page.addInitScript(s => localStorage.setItem('gi_session_id', s), id);
@@ -87,78 +95,36 @@ for (const name of ['chromium', 'webkit'] as const) test(`${name} failed provide
  } finally { await browser.close(); }
 });
 
-for (const boundary of ['generation_ready', 'provider_unknown', 'closed_generation'] as const)
-for (const name of ['chromium', 'webkit'] as const) test(`${name} ${boundary} continuation surfaces failure without repeating the original prompt`, async () => {
- const browser = await ({chromium, webkit}[name]).launch({headless: true});
- const page = await browser.newPage();
- const api = page.request;
+// Recovery scheduling belongs to the durable journal, not to the compatibility
+// SQL tables. Exercise a real failed stream followed by admitted queued work;
+// the Go durability suite covers each interrupted/closed checkpoint boundary.
+for (const name of ['chromium', 'webkit'] as const) test(`${name} native failed stream drains queued work without duplicating the original prompt`, async () => {
+ const browser = await ({ chromium, webkit }[name]).launch();
  try {
-  const created = await api.post(BASE_URL + '/api/sessions', {data: {agent_id: `generation-${name}`, title: `generation-${name}`}});
-  expect(created.ok()).toBe(true);
-  const {id} = await created.json();
-  const turnId = `generation-${boundary}-${name}-${Date.now()}`;
-  const messageId = `${turnId}-prompt`;
-  const original = `original generation prompt ${name}`;
-  const quote = (s: string) => `'${s.replaceAll("'", "''")}'`;
-  const continuation = JSON.stringify({continuation: {version: 1, iteration: 1, max_iterations: 4, model: 'missing-provider/missing-model', lifecycle: {version: 1}}});
-  const db = resolve(process.env.GI_TEST_DB || join(process.env.GI_TEST_RUN_ROOT!, 'instance', 'gi.db'));
-  const requestId = `inference_${turnId}`;
-  const prefixId = `msg_${turnId}`;
-  const closed = boundary === 'closed_generation';
-  const phase = closed ? 'checkpoint_generation_ready' : boundary === 'provider_unknown' ? 'running' : 'generation_ready';
-  const queued = closed ? `insert into turn_events(turn_id,session_id,seq,event_type,payload_json,created_at) values(${quote(turnId)},${quote(id)},2,'turn.checkpoint_queued',${quote(JSON.stringify({phase, iteration: 1, checkpoint: true, reason: 'graceful_close'}))},'2026-01-01T00:00:00Z');` : '';
-  const status = closed ? 'queued' : 'running';
-  const worker = closed ? 'closed-checkpoint' : 'dead-owner';
-  const stamp = closed ? "strftime('%Y-%m-%dT%H:%M:%fZ','now')" : "'2000-01-01T00:00:00Z'";
-  const interrupted = boundary === 'provider_unknown' ? `
-   insert into turn_events(turn_id,session_id,seq,event_type,payload_json,created_at) values(${quote(turnId)},${quote(id)},2,'inference.started',${quote(JSON.stringify({phase: 'inference', iteration: 1, request_id: requestId}))},'2026-01-01T00:00:00Z');
-   insert into turn_events(turn_id,session_id,seq,event_type,payload_json,created_at) values(${quote(turnId)},${quote(id)},3,'inference.request_prepared',${quote(JSON.stringify({phase: 'inference', iteration: 1, request_id: requestId, intent: {messages: 'old prepared request must not replay'}}))},'2026-01-01T00:00:00Z');
-   insert into messages(id,session_id,role,content,payload_json,created_at) values(${quote(prefixId)},${quote(id)},'assistant','tampered streaming draft',${quote(JSON.stringify({kind: 'chat', source: 'inference', turn_id: turnId, request_id: requestId, partial: true, adopted: false, provider_message: {role: 'assistant', content: [{type: 'text', text: 'committed interrupted prefix'}], usage: {input: 17}}}))},'2026-01-02T00:00:00Z');
-  ` : '';
-  const seed = spawnSync('sqlite3', ['-cmd', '.timeout 5000', db, `begin immediate;
-   update sessions set state_json=json_remove(json_set(state_json,'$.model','test-model','$.provider','test'),'$.selected_model','$.selected_provider') where id=${quote(id)};
-   insert into turns(id,session_id,status,phase,prompt,metadata_json,created_at,updated_at) values(${quote(turnId)},${quote(id)},${quote(status)},${quote(phase)},${quote(original)},'{"intent":"prompt","model":"missing-provider/missing-model"}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
-   insert into messages(id,session_id,role,content,payload_json,created_at) values(${quote(messageId)},${quote(id)},'user',${quote(original)},${quote(JSON.stringify({kind: 'chat', turn_id: turnId}))},'2026-01-01T00:00:00Z');
-   insert into turn_events(turn_id,session_id,seq,event_type,payload_json,created_at) values(${quote(turnId)},${quote(id)},1,'generation.ready',${quote(continuation)},'2026-01-01T00:00:00Z');
-   ${interrupted}
-   ${queued}
-   insert into session_active_turns(session_id,turn_id,worker_id,claim_token,claimed_at,updated_at) values(${quote(id)},${quote(turnId)},${quote(worker)},'old-claim',${stamp},${stamp});
-   commit;`], {encoding: 'utf8'});
-  expect(seed.status, seed.stderr).toBe(0);
-  // Submission scans stale or gracefully closed claims after runtime readiness.
-  // Closed claims have fresh timestamps and must not wait for stale-owner expiry.
-  const admitted = await api.post(BASE_URL + `/api/sessions/${id}/prompt`, {data: {prompt: 'queued after recovery', intent: 'queue'}});
-  expect(admitted.status()).toBe(202);
+  const page = await browser.newPage();
+  const { id } = await (await page.request.post(`${BASE_URL}/api/sessions`, { data: { title: `recovery-${name}` } })).json();
+  const original = 'Fail after a streamed prefix';
+  const followup = 'queued after recovery';
+  const prompt = async (text: string, intent: string) => {
+   const response = await page.request.post(`${BASE_URL}/api/sessions/${id}/prompt`, { data: { prompt: text, intent } });
+   expect(response.status()).toBe(202);
+   return (await response.json()).turn_id;
+  };
+  const first = await prompt(original, 'prompt');
+  const second = await prompt(followup, 'queue');
+  // Native provider retry can spend 2 + 4 + 8 seconds before settling.
   await expect.poll(async () => {
-   const body = await (await api.get(BASE_URL + `/api/sessions/${id}/turns`)).json();
-   return body.turns.find((t: any) => t.id === turnId)?.status;
-  }).toBe('failed');
-  await expect.poll(async () => {
-   const body = await (await api.get(BASE_URL + `/api/sessions/${id}/turns`)).json();
-   return body.turns.some((t: any) => t.id !== turnId && t.status === 'completed');
-  }).toBe(true);
-  const raw = await (await api.get(BASE_URL + `/api/sessions/${id}/messages`)).json();
-  expect(raw.messages.filter((m: any) => m.role === 'user' && m.content === original)).toHaveLength(1);
-  if (boundary === 'provider_unknown') {
-   expect(raw.messages.filter((m: any) => m.id === prefixId && m.content === 'committed interrupted prefix')).toHaveLength(1);
-  }
-  // Earlier settings scenarios can change the current harness model. Both
-  // it and the synthetic checkpoint lack a native provider: surface one error
-  // and drain the queued follow-up without replaying the original prompt.
-  expect(raw.messages.filter((m: any) => m.role === 'system' && m.content.startsWith('Inference error: model not found:')), JSON.stringify(raw.messages.map((m: any) => ({role: m.role, content: m.content})))).toHaveLength(1);
-  await page.addInitScript(s => localStorage.setItem('gi_session_id', s), id);
+   const { turns } = await (await page.request.get(`${BASE_URL}/api/sessions/${id}/turns`)).json();
+   return [turns.find(t => t.id === first)?.status, turns.find(t => t.id === second)?.status];
+  }, { timeout: 20_000 }).toEqual(['failed', 'completed']);
+  const { messages } = await (await page.request.get(`${BASE_URL}/api/sessions/${id}/messages`)).json();
+  expect(messages.filter(m => m.role === 'user').map(m => m.content)).toEqual([original, followup]);
+  await page.addInitScript(id => localStorage.setItem('gi_session_id', id), id);
   await page.goto(BASE_URL);
-  await expect(page.locator(`#post-${messageId}`)).toHaveCount(1);
-  await expect(page.locator('.timeline')).toContainText('Inference error: model not found:');
-  await expect(page.locator('.timeline')).toContainText('Gi received: queued after recovery');
-  if (boundary === 'provider_unknown') await expect(page.locator(`#post-${prefixId}`)).toContainText('committed interrupted prefix');
-  await page.reload();
-  await expect(page.locator(`#post-${messageId}`)).toHaveCount(1);
-  if (boundary === 'provider_unknown') {
-   await expect(page.locator(`#post-${prefixId}`)).toContainText('committed interrupted prefix');
-   await expect(page.locator('.timeline')).not.toContainText('tampered streaming draft');
+  for (const reload of [false, true]) {
+   if (reload) await page.reload();
+   await expect(page.locator('.post:not(.agent-post) .post-content').getByText(original, { exact: true })).toHaveCount(1);
+   await expect(page.locator('.timeline')).toContainText('Gi received: queued after recovery');
   }
-  await expect(page.locator('.timeline')).toContainText('Inference error: model not found:');
-  await expect(page.locator('.timeline')).toContainText('Gi received: queued after recovery');
  } finally { await browser.close(); }
 });

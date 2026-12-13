@@ -193,15 +193,45 @@ test('editor workspace SSE observes external tool writes without publishing file
  } finally { await page.evaluate(()=>(window as any).__editorEvents.close());await request.delete(`/api/workspace/file?path=${path}`); }
 });
 
-import { checkWorkspaceMotion } from '../ux/support/workspace-motion.mjs';
-test('workspace close stays left-anchored throughout the animation', async ({ page }, info) => {
-  await page.setViewportSize({width:1440,height:900});
+test('workbench Explorer closes left-anchored without submitting the draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
-  const input=page.locator('.compose-box textarea');
-  await expect(input).toBeVisible();
-  const text='workspace motion must not submit this draft';
-  await input.fill(text);
-  let posts=0;
-  page.on('request',r=>{if(r.method()==='POST'&&/\/api\/sessions\/[^/]+\/(prompt|queue|steer)$/.test(new URL(r.url()).pathname))posts++;});
-  await checkWorkspaceMotion(page,info,async()=>{await expect(input).toHaveValue(text);expect(posts).toBe(0);});
+  const input = page.locator('.compose-box textarea');
+  await input.fill('workspace motion must not submit this draft');
+  let prompts = 0;
+  page.on('request', r => {
+    if (r.method() === 'POST' && /\/api\/sessions\/[^/]+\/(prompt|queue|steer)$/.test(new URL(r.url()).pathname)) prompts++;
+  });
+  const explorer = page.getByRole('tab', { name: 'Explorer', exact: true });
+  await explorer.click();
+  await expect(explorer).toHaveAttribute('aria-selected', 'true');
+  // Wait for the app's workspace state as well as the activity tab before
+  // toggling, so opening Explorer and closing the sidebar are separate gestures.
+  await expect(page.locator('.app-shell')).not.toHaveClass(/workspace-collapsed/);
+  const samples = await page.evaluate(async () => {
+    const sidebar = document.querySelector('.workbench-sidebar')!;
+    const view = sidebar.querySelector('.workbench-view-host')!;
+    const separator = document.querySelector('.workbench-splitter')!;
+    const geometry = () => ({ left: sidebar.getBoundingClientRect().left, width: view.getBoundingClientRect().width });
+    const samples = [geometry()];
+    separator.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    for (let frame = 0; frame < 25; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      samples.push(geometry());
+    }
+    return samples;
+  });
+  const first = samples[0];
+  expect(first.width).toBeGreaterThan(100);
+  await expect(page.locator('.workbench-sidebar')).toHaveClass(/collapsed/);
+  await expect(page.locator('.workbench-view-host')).toHaveCSS('width', '0px');
+  expect(samples.some(sample => sample.width > 0 && sample.width < first.width)).toBe(true);
+  expect(samples.every(sample => sample.left === first.left)).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await explorer.click();
+  await expect(explorer).toHaveAttribute('aria-selected', 'true');
+  expect(await page.locator('.workbench-view-host').evaluate(el => el.getAnimations().length)).toBe(0);
+  await expect(input).toHaveValue('workspace motion must not submit this draft');
+  expect(prompts).toBe(0);
 });

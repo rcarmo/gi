@@ -65,10 +65,10 @@ for(const[name,type]of[['chromium',chromium],['webkit',webkit]] as const){
   try{
    await page.goto(origin);const input=page.locator('.compose-box textarea');await expect(input).toBeVisible();const parent=await page.evaluate(()=>localStorage.getItem('gi_session_id'));const draft=`parent unsent ${name} 中文`;
    await input.fill(draft);const created=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/api/sessions/${parent}/fork`));
-   await page.locator('.compose-session-trigger-top button').click();await page.getByRole('button',{name:'New branch',exact:true}).click();const response=await created;expect(response.status()).toBe(201);const child=(await response.json()).branch.chat_jid.replace(/^gi:/,'');await expect(input).toBeFocused();await expect(input).toHaveValue('');
+   await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.getByRole('button',{name:'New branch',exact:true}).click();const response=await created;expect(response.status()).toBe(201);const child=(await response.json()).branch.chat_jid.replace(/^gi:/,'');await expect(input).toBeFocused();await expect(input).toHaveValue('');
    const text=`child-${name}-${Date.now()}`;await input.fill(text);await input.press('Enter');await expect(page.locator('.post.agent-post .post-content').filter({hasText:`Gi received: ${text}`})).toHaveCount(1);
-   await page.locator('.compose-session-trigger-top button').click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+parent)}"]`).click();await expect(input).toHaveValue(draft);await page.reload();await expect(input).toHaveValue(draft);
-   await page.locator('.compose-session-trigger-top button').click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+child)}"]`).click();await expect(page.locator('.post.agent-post .post-content').filter({hasText:`Gi received: ${text}`})).toHaveCount(1);
+   await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+parent)}"]`).click();await expect(input).toHaveValue(draft);await page.reload();await expect(input).toHaveValue(draft);
+   await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+child)}"]`).click();await expect(page.locator('.post.agent-post .post-content').filter({hasText:`Gi received: ${text}`})).toHaveCount(1);
    const turns=(await(await context.request.get(`${origin}/api/sessions/${child}/turns`)).json()).turns;expect(turns.filter((t:any)=>t.prompt===text)).toHaveLength(1);
   }finally{await context.close();await browser.close()}
  });

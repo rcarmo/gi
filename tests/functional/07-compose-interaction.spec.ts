@@ -104,7 +104,7 @@ test('quick actions prefill native model command without submitting',async({page
 
 test('message copy preserves original Markdown and reports unavailable clipboard honestly',async({page,request})=>{
  const session=await(await request.post(`${BASE_URL}/api/sessions`,{data:{agent_id:'functional-copy',title:'copy'}})).json();
- await request.post(`${BASE_URL}/api/sessions/${session.id}/prompt`,{data:{prompt:'**functional source**',model:'test-model'}});
+ await request.post(`${BASE_URL}/api/sessions/${session.id}/prompt`,{data:{prompt:'**functional source**',model:'openai/test-model'}});
  let messages;
  await expect.poll(async()=>{messages=(await(await request.get(`${BASE_URL}/api/sessions/${session.id}/messages`)).json()).messages??[];return messages.filter(m=>m.role==='assistant').length;}).toBe(1);
  const stored=messages.find(m=>m.role==='assistant');

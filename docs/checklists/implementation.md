@@ -983,3 +983,8 @@ Direct port of Piclaw's `/meters` functionality. On by default until slash comma
 - [x] Normalize empty Anthropic tool-result text at the request boundary without mutating history; cover the next inference and subsequent-turn replay.
 - [x] Correct script-tool namespace/VFS guidance, expose current-session turn events to JavaScript, and require recorded inference errors when diagnosing failed turns.
 - [x] Ship a scoped-model guide and default the shortlist to Copilot GPT-6.1 Sol, GPT-6 Luna and Claude Opus 5.5; preserve explicit project/user lists, explicit empty opt-out and startup model selection.
+
+### Piclaw v4 workbench browser verification
+
+- [x] Run the legacy browser matrix through the real durable engine with a disposable loopback provider, not host credentials. `make test-ux`: 151 passed, 13 fixture-dependent skips.
+- [x] Verify signed-in provider allowances, theme contrast, and the workbench layout in the offline visual suite: 5 passed. Keep exact durable journal-boundary coverage in Go.

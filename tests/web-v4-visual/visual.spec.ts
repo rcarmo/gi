@@ -144,6 +144,10 @@ test('provider allowances render independently of resource meters and can be ref
     ...runtimeMetrics, io_pressure_some_percent: 5, io_pressure_full_percent: 1,
     io_pressure_some_series: [1, 2, 4, 5], io_pressure_full_series: [0, 0.2, 0.8, 1],
   } }));
+  await page.route('**/api/auth/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), enrolled: true, authenticated: true, setup_available: false } });
+  });
   await page.route('**/agent/subscription-allowances?*', route => route.fulfill({ json: {
     accounts: [{ provider: 'openai', stale: false, error: null, usage: {
       plan: 'Plus', checkedAt: '2026-12-01T00:00:00Z', allowed: true, limitReached: false,

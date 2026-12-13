@@ -170,9 +170,8 @@ test-web-basic-controls:
 test-web-http-helpers:
 	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit/random-id.test.ts tests/unit/drafts.test.ts tests/unit/send-recovery.test.ts
 
-test-web-basic-send: test-instance-start
-	@GI_TEST_URL=http://127.0.0.1:$(TEST_PORT) $(PLAYWRIGHT) test tests/functional/18-basic-http-send.spec.ts tests/functional/19-http-delivery.spec.ts --reporter=line --output=$(TEST_RESULTS)/basic-http-send; \
-	status=$$?; $(MAKE) test-instance-stop; exit $$status
+test-web-basic-send: playwright-browsers build
+	GI_FUNCTIONAL_PORT=$(TEST_PORT) GI_BINARY="$(abspath $(BIN))" bash scripts/test-ux.sh tests/functional/18-basic-http-send.spec.ts tests/functional/19-http-delivery.spec.ts $(PLAYWRIGHT_ARGS)
 
 # PROFILING=1 captures CPU/allocation profiles for pre-release analysis.
 test: $(TESTPROFILE)
@@ -452,15 +451,11 @@ test-instance-stop:
 	@rm -rf $(TEST_DIR)
 
 .PHONY: test-generation-ready-web
-test-generation-ready-web: playwright-browsers test-instance-start $(TESTPROFILE)
-	@$(PLAYWRIGHT) test tests/functional/21-conversation-projection.spec.ts; result=$$?; $(MAKE) -s test-instance-stop; exit $$result
+test-generation-ready-web: playwright-browsers build
+	GI_FUNCTIONAL_PORT=$(TEST_PORT) GI_BINARY="$(abspath $(BIN))" bash scripts/test-ux.sh tests/functional/21-conversation-projection.spec.ts $(PLAYWRIGHT_ARGS)
 
-test-ux: playwright-browsers test-instance-start $(TESTPROFILE)
-	mkdir -p $(TEST_RESULTS)
-	GI_TEST_URL=http://127.0.0.1:$(TEST_PORT) $(PLAYWRIGHT) test tests/functional/ --reporter=line --output=$(TEST_RESULTS)/playwright $(PLAYWRIGHT_ARGS); \
-	rc=$$?; \
-	$(MAKE) --no-print-directory test-instance-stop; \
-	exit $$rc
+test-ux: playwright-browsers build
+	GI_FUNCTIONAL_PORT=$(TEST_PORT) GI_BINARY="$(abspath $(BIN))" bash scripts/test-ux.sh tests/functional/ $(PLAYWRIGHT_ARGS)
 
 # Frozen Vibes/Tau Piclaw Classic corpus, with a separate disposable process.
 UX_PARITY_PORT ?= 19091

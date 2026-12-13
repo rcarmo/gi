@@ -254,7 +254,7 @@ make bun-checks # hook TDZ checker
 make check      # standard verification suite
 ```
 
-The `test-ux` target creates a fresh database, workspace and configuration for each run. Gi-specific race and recovery probes live in `tests/web-regression/`; see [the browser suite guide][ux].
+The `test-ux` target starts Gi’s durable engine with a local test provider and a fresh database, workspace and configuration. It does not use account credentials or call external providers. Gi-specific race and recovery probes live in `tests/web-regression/`; see [the browser suite guide][ux].
 
 The frozen Classic compliance corpus is tracked under [`tests/web-fixtures/`](tests/web-fixtures/), with Gi’s capability profile and skips. The compatibility target `make fixtures-vibes` runs its Chromium and WebKit phone, tablet and desktop projects. The [v4 fixture](docs/implementation/web/piclaw-v4-visual-assessment.md#verification) is separate and uses an offline provider and a fresh Gi instance.
 

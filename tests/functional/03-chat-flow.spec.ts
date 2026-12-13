@@ -110,7 +110,7 @@ test.describe('Chat flow', () => {
 test('horizontal table scrolling keeps selected session and draft even with Safari swipe enabled',async({page,request})=>{
  const session=await(await request.post('/api/sessions',{data:{title:'scroll owner',agent_id:`scroll-${Date.now()}`}})).json();await request.post('/api/sessions',{data:{title:'scroll neighbour',agent_id:`neighbour-${Date.now()}`}});
  const source='| '+Array.from({length:12},(_,i)=>`Column ${i}`).join(' | ')+' |\n| '+Array(12).fill('---').join(' | ')+' |\n| '+Array(12).fill('wide_column_'+ 'abcdefgh'.repeat(8)).join(' | ')+' |';
- const sent=await(await request.post(`/api/sessions/${session.id}/prompt`,{data:{prompt:source,model:'test-model'}})).json();await expect.poll(async()=>((await(await request.get(`/api/sessions/${session.id}/turns`)).json()).turns||[]).find(t=>t.id===sent.turn_id)?.status).toBe('completed');
+ const sent=await(await request.post(`/api/sessions/${session.id}/prompt`,{data:{prompt:source,model:'openai/test-model'}})).json();await expect.poll(async()=>((await(await request.get(`/api/sessions/${session.id}/turns`)).json()).turns||[]).find(t=>t.id===sent.turn_id)?.status).toBe('completed');
  await page.addInitScript(id=>{localStorage.setItem('gi_session_id',id);Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15'});},session.id);
  await page.goto('/');const input=page.getByRole('textbox',{name:'Message (Enter to send, Shift+Enter for newline)...',exact:true});await input.fill('scroll draft');const table=page.locator('.post:not(.agent-post) table').first();await expect(table).toBeVisible();await table.locator('td').first().hover();await page.mouse.wheel(10000,0);await expect.poll(()=>table.evaluate(el=>el.closest('.post-content')!.scrollLeft)).toBeGreaterThan(0);expect(await page.evaluate(()=>localStorage.getItem('gi_session_id'))).toBe(session.id);await expect(input).toHaveValue('scroll draft');
 });
@@ -122,7 +122,7 @@ test('native assistant read-aloud toggles and clears on audio failure without su
   Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{speak(u:any){(window as any).__utterances.push(u);},cancel(){}}});
  });
  const session=await(await request.post('/api/sessions',{data:{agent_id:`speech-${Date.now()}`,title:'speech functional'}})).json();
- const accepted=await request.post(`/api/sessions/${session.id}/prompt`,{data:{prompt:'Native spoken message',model:'test-model'}});expect(accepted.status()).toBe(202);
+ const accepted=await request.post(`/api/sessions/${session.id}/prompt`,{data:{prompt:'Native spoken message',model:'openai/test-model'}});expect(accepted.status()).toBe(202);
  await expect.poll(async()=>((await(await request.get(`/api/sessions/${session.id}/turns`)).json()).turns||[])[0]?.status).toBe('completed');
  await page.addInitScript(id=>localStorage.setItem('gi_session_id',id),session.id);await page.goto(BASE_URL);const input=getComposeInput(page);await input.fill('unsent draft');
  await page.getByRole('button',{name:'Read aloud',exact:true}).click();await expect(page.getByRole('button',{name:'Stop reading aloud',exact:true})).toBeVisible();
@@ -130,10 +130,18 @@ test('native assistant read-aloud toggles and clears on audio failure without su
  await expect(page.getByRole('button',{name:'Read aloud',exact:true})).toBeVisible();await expect(input).toHaveValue('unsent draft');expect((await(await request.get(`/api/sessions/${session.id}/turns`)).json()).turns).toHaveLength(1);
 });
 
-test('native completed shell retains durable timing without a persistent activity footer',async({page,request})=>{
+test('native completed shell retains its durable tool receipt without a persistent activity footer',async({page,request})=>{
  const session=await(await request.post('/api/sessions',{data:{agent_id:`tool-status-${Date.now()}`,title:'tool status'}})).json();
- const response=await request.post(`/api/sessions/${session.id}/prompt`,{data:{prompt:'tool timing proof',model:'test-model'}});expect(response.status()).toBe(202);const {turn_id}=await response.json();
- await expect.poll(async()=>((await(await request.get(`/api/sessions/${session.id}/activity`)).json()).tool?.state)).toBe('completed');
- const activity=await(await request.get(`/api/sessions/${session.id}/activity`)).json();expect(activity.tool.turn_id).toBe(turn_id);expect(activity.tool.tool_call_id).toBeTruthy();expect(activity.tool.duration_ms).toBeGreaterThanOrEqual(0);
- await page.addInitScript(id=>localStorage.setItem('gi_session_id',id),session.id);await page.goto(BASE_URL);await getComposeInput(page).fill('unsent tool draft');await expect(page.locator('.gi-tool-activity')).toHaveCount(0);await expect(page.locator('.agent-status-panel')).toHaveCount(0);await expect(getComposeInput(page)).toHaveValue('unsent tool draft');await page.reload();await expect(page.locator('.agent-status-panel')).toHaveCount(0);expect((await(await request.get(`/api/sessions/${session.id}/activity`)).json()).tool).toEqual(activity.tool);
+ const response=await request.post(`/api/sessions/${session.id}/prompt`,{data:{prompt:'tool timing proof',model:'openai/test-model'}});expect(response.status()).toBe(202);const {turn_id}=await response.json();
+ await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}/turns`)).json()).turns.find(t => t.id === turn_id)?.status).toBe('completed');
+ const messages = async () => (await (await request.get(`/api/sessions/${session.id}/messages`)).json()).messages;
+ const receipt = (await messages()).find(m => m.role === 'tool_result');
+ expect(receipt).toMatchObject({ content: 'Tool timing result\n', payload: { turn_id, tool_call_id: 'tool-browser-fixture', tool_name: 'bash', is_error: false } });
+ await page.addInitScript(id=>localStorage.setItem('gi_session_id',id),session.id);await page.goto(BASE_URL);await getComposeInput(page).fill('unsent tool draft');
+ for (const reload of [false, true]) {
+  if (reload) await page.reload();
+  await expect(page.locator('.gi-tool-activity, .agent-status-panel')).toHaveCount(0);
+  await expect(getComposeInput(page)).toHaveValue('unsent tool draft');
+ }
+ expect((await messages()).find(m => m.id === receipt.id)).toEqual(receipt);
 });

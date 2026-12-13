@@ -115,20 +115,35 @@ export function useGiEditorPane({ chatJid, popout = null }: { chatJid: string; p
         });
     }, [popout, pane.exitZenMode, pane.toggleZenMode, pane.zenMode]);
 
-    // The shell forwards workspace_update SSE events here (Piclaw's app-sse-events).
+    const refreshListeners = useRef(new Set<(content: string) => void>());
+    const subscribePreview = useCallback((listener: (content: string) => void) => {
+        const detach = pane.editorInstanceRef.current?.onContentChange?.(listener);
+        refreshListeners.current.add(listener);
+        return () => { refreshListeners.current.delete(listener); detach?.(); };
+    }, [pane.editorInstanceRef, editor.tabStripActiveId]);
+    // A clean external reload replaces the editor state, rather than editing
+    // it. Notify the live Markdown preview once that replacement is applied.
     useEffect(() => {
-        const refresh = (event: Event) => { void pane.refreshActiveEditorFromWorkspace((event as CustomEvent).detail?.updates); };
+        const refresh = async (event: Event) => {
+            const instance = pane.editorInstanceRef.current;
+            const before = instance?.getContent?.();
+            await pane.refreshActiveEditorFromWorkspace((event as CustomEvent).detail?.updates);
+            const after = instance?.getContent?.();
+            if (instance === pane.editorInstanceRef.current && typeof after === 'string' && after !== before) {
+                for (const listener of refreshListeners.current) listener(after);
+            }
+        };
         window.addEventListener('workspace-update', refresh);
         return () => window.removeEventListener('workspace-update', refresh);
-    }, [pane.refreshActiveEditorFromWorkspace]);
+    }, [pane.editorInstanceRef, pane.refreshActiveEditorFromWorkspace]);
 
-    return { editor, pane, handlePopOutPane, isWebAppMode, splitters };
+    return { editor, pane, handlePopOutPane, isWebAppMode, splitters, subscribePreview };
 }
 
 type EditorPane = ReturnType<typeof useGiEditorPane>;
 
 /** The editor pane container, terminal dock and splitter of Piclaw's main shell (app-main-shell-render). */
-export function renderEditorPane({ editor, pane, handlePopOutPane, isWebAppMode, splitters }: EditorPane) {
+export function renderEditorPane({ editor, pane, handlePopOutPane, isWebAppMode, splitters, subscribePreview }: EditorPane) {
     if (!pane.showEditorPaneContainer) return null;
     const { editorOpen } = editor;
     const activeId = editor.tabStripActiveId;
@@ -174,7 +189,7 @@ export function renderEditorPane({ editor, pane, handlePopOutPane, isWebAppMode,
             ${editorOpen && !detached && activeId && editor.previewTabs.has(activeId) && html`
                 <${MarkdownPreview}
                     getContent=${() => pane.editorInstanceRef.current?.getContent?.()}
-                    subscribeContentChange=${(cb: (content: string) => void) => pane.editorInstanceRef.current?.onContentChange?.(cb)}
+                    subscribeContentChange=${subscribePreview}
                     path=${activeId}
                     onClose=${() => editor.handleTabTogglePreview(activeId)}
                 />

@@ -11,7 +11,7 @@ async function policyRequest(signal: AbortSignal): Promise<AuthPolicy> {
 
 // The application is not mounted until policy and cookie authority are known.
 // No token, code, or policy is cached in browser storage.
-export function GiAuthGate({ children }) {
+export function GiAuthGate({ children, renderContent }: { children?: unknown; renderContent?: (policy: AuthPolicy) => unknown }) {
     const [policy, setPolicy] = useState<AuthPolicy | null>(null);
     const [error, setError] = useState('');
     const [code, setCode] = useState('');
@@ -102,7 +102,7 @@ export function GiAuthGate({ children }) {
         finally { if (passkeyFlight.current === controller) { passkeyFlight.current = null; passkeyPrompt.current = false; setPasskeyPhase(null); setBusy(false); requestAnimationFrame(() => passkeyButton.current?.focus()); } }
     };
 
-    if (policy && (!policy.enrolled || policy.authenticated)) return children;
+    if (policy && (!policy.enrolled || policy.authenticated)) return renderContent ? renderContent(policy) : children;
     return html`<main class="gi-auth" aria-labelledby="gi-auth-title"><section class="gi-auth-card">
         <h1 id="gi-auth-title">Sign in to Gi</h1>
         ${error && html`<p role="alert">${error}</p>`}

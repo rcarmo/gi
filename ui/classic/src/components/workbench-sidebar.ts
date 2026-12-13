@@ -279,6 +279,7 @@ const WORKBENCH_VIEWS: Array<{ id: WorkbenchView; label: string }> = [
 ];
 
 export function WorkbenchSidebar({
+  allowancesEnabled = false,
   activeChatAgents,
   sessionInventoryStatus = 'ready',
   currentChatJid,
@@ -315,8 +316,8 @@ export function WorkbenchSidebar({
   // Shown: the view host is visible (desktop side bar or narrow drawer).
   const shown = drawerMode ? drawerOpen : open;
   const [allowancesOn, setAllowancesOn] = useState(() => getLocalStorageBoolean('piclaw:allowances-open', true));
-  const allowancesVisible = allowancesOn && shown;
-  const allowances = useSubscriptionAllowances(allowancesVisible, drawerMode && !shown ? null : currentModel);
+  const allowancesVisible = allowancesEnabled && allowancesOn && shown;
+  const allowances = useSubscriptionAllowances(allowancesVisible, !allowancesEnabled || (drawerMode && !shown) ? null : currentModel);
   const allowance = allowanceIcon(allowances.active, currentModel, allowances.now);
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState(() => readSessionPickerPreferences().pinnedChatJids);
@@ -795,7 +796,7 @@ export function WorkbenchSidebar({
           title=${metersOn ? 'Hide system meters' : 'Show system meters'} aria-label="System meters" onClick=${() => toggleMetersCollapsed()}>
           ${ACTIVITY_ICONS.meters}
         </button>
-        ${!allowances.denied && html`
+        ${allowancesEnabled && !allowances.denied && html`
           <button type="button" class=${`workbench-activity-button workbench-activity-allowances${allowancesVisible ? ' is-on' : ''}`}
             aria-pressed=${allowancesVisible ? 'true' : 'false'} aria-controls=${allowancesVisible ? 'workbench-allowances' : undefined}
             aria-label=${`Subscription allowances. ${allowance.text}`} title=${`${allowancesVisible ? 'Hide' : 'Show'} subscription allowances\n${allowance.text}`}

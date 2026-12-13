@@ -184,7 +184,7 @@ async function getRuntimeConfig() {
 
 // ── App ────────────────────────────────────────────────────────────────────
 
-function GiApp() {
+function GiApp({ ownerAuthenticated = false }: { ownerAuthenticated?: boolean }) {
     const containerRef = useRef(null);
     const appShellRef = useRef(null);
     const [ready, setReady] = useState(false);
@@ -1065,6 +1065,7 @@ function GiApp() {
                 onOpenVncTab=${editorPane.pane.openVncTab}
             />
             <${WorkbenchSidebar}
+                allowancesEnabled=${ownerAuthenticated}
                 activeChatAgents=${activeChatAgents}
                 sessionInventoryStatus="ready"
                 currentChatJid=${currentChatJid}
@@ -1312,4 +1313,4 @@ const panePopout = readPanePopoutRequest(window.location.search);
 const popoutChatJid = new URLSearchParams(window.location.search).get('chat_jid') || '';
 render(panePopout
     ? html`<${GiAuthGate}><${GiPanePopout} popout=${panePopout} chatJid=${popoutChatJid} /><//>`
-    : html`<${GiAuthGate}><${GiApp} /><//>`, appRoot);
+    : html`<${GiAuthGate} renderContent=${policy => html`<${GiApp} ownerAuthenticated=${policy.enrolled && policy.authenticated} />`} />`, appRoot);
