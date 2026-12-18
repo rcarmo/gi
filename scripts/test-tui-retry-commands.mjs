@@ -2,16 +2,17 @@
 import{execFileSync}from'node:child_process';
 import{mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync}from'node:fs';
 import{tmpdir}from'node:os';import{join,resolve}from'node:path';
+import { tuiTestProvider } from './tui-test-provider.mjs';
 if(!process.env.GI_TEST_RUN_ROOT)throw Error('Use make test-env and source scripts/project-test-env.sh');
 const bin=process.env.GI_TUI_BIN||resolve('bin/gi'),out=join(process.env.GI_TEST_RUN_ROOT,'tests/tui-retry-commands');mkdirSync(out,{recursive:true});
 const run=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',timeout:15000}),sleep=ms=>new Promise(r=>setTimeout(r,ms)),assert=(v,m)=>{if(!v)throw Error(m)};
 async function wait(fn,label){for(let i=0;i<160;i++){if(fn())return;await sleep(60)}throw Error('timeout: '+label)}
 const results=[];
 for(const mode of ['fullscreen','regular'])for(const[width,height]of[[60,18],[100,22],[140,36]]){
- const dir=mkdtempSync(join(tmpdir(),'gi-retry-cli-')),db=join(dir,'state.db'),socket=`gi-retry-${process.pid}-${mode}-${width}`,pane='proof:0.0';mkdirSync(join(dir,'.pi'));const settings=JSON.stringify({defaultProvider:'test',defaultModel:'test-model',enabledModels:['test-model']});writeFileSync(join(dir,'.pi/settings.json'),settings);
- const tm=(...a)=>run('tmux',['-L',socket,...a]),keys=(...a)=>tm('send-keys','-t',pane,...a),type=s=>keys('-l',s),cap=()=>tm('capture-pane','-p','-t',pane),all=()=>tm('capture-pane','-p','-S','-','-t',pane),sql=q=>run('sqlite3',['-cmd','.timeout 5000',db,q]).trim();
+ const dir=mkdtempSync(join(tmpdir(),'gi-retry-cli-')),db=join(dir,'state.db'),socket=`gi-retry-${process.pid}-${mode}-${width}`,pane='proof:0.0';mkdirSync(join(dir,'.pi'));const settings=JSON.stringify({defaultProvider:'openai',defaultModel:'test-model',enabledModels:['openai/test-model']});writeFileSync(join(dir,'.pi/settings.json'),settings);const provider=tuiTestProvider(dir);
+ const tm=(...a)=>run('tmux',['-L',socket,...a]),keys=(...a)=>tm('send-keys','-t',pane,...a),type=s=>keys('-l',s),cap=()=>tm('capture-pane','-p','-t',pane),all=()=>tm('capture-pane','-p','-S','-','-t',pane),sql=q=>run('sqlite3',['-cmd','.timeout 5000',db+'.durable-view.sqlite',q]).trim();
  const command=async text=>{type(text);await wait(()=>cap().replace(/\s+/g,'').includes(text.replace(/\s+/g,'')),'command input '+text);keys('Enter');await sleep(140)},shot=name=>{writeFileSync(join(out,`${mode}-${width}-${name}.txt`),all());writeFileSync(join(out,`${mode}-${width}-${name}.ansi`),tm('capture-pane','-p','-e','-t',pane))};
- const launch=()=>tm('new-session','-d','-s','proof','-x',String(width),'-y',String(height),`cd '${dir}' && HOME='${dir}' '${bin}' -tui -tui-mode ${mode} -db '${db}' -workspace '${dir}' -model test-model; echo EXIT; sleep 60`);
+ const launch=()=>tm('new-session','-d','-s','proof','-x',String(width),'-y',String(height),`cd '${dir}' && env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy HOME='${dir}' GI_CODING_AGENT_DIR='${provider.agent}' PI_CODING_AGENT_DIR='${provider.agent}' '${bin}' -tui -tui-mode ${mode} -db '${db}' -workspace '${dir}' -model openai/test-model; echo EXIT; sleep 60`);
  try{
   launch();await wait(()=>cap().includes('%/'),'ready');const id=sql('SELECT id FROM sessions LIMIT 1');
   for(let i=0;i<8;i++){const heldID=i<2?`turn_179040000000000000${i}`:`h${i}`;sql(`INSERT INTO turns(id,session_id,status,phase,prompt,metadata_json,created_at,updated_at) VALUES('${heldID}','${id}','failed','held_for_retry_or_skip','original ${i}','{"model":"test-model","custom":"retained"}',datetime('now'),datetime('now')); INSERT INTO turn_failures(turn_id,session_id,failure_kind,hold_state,summary,created_at,updated_at) VALUES('${heldID}','${id}','test','review','native fixture ${i}',datetime('now'),datetime('now'))`);}
@@ -32,6 +33,6 @@ for(const mode of ['fullscreen','regular'])for(const[width,height]of[[60,18],[10
   type('unsent retry draft 中文🙂');await sleep(140);shot('after');assert(cap().replaceAll('▌','').includes('unsent retry draft 中文🙂'),'draft lost');assert(readFileSync(join(dir,'.pi/settings.json'),'utf8')===settings,'settings mutated');
   const screen=cap().trimEnd().split('\n'),bars=screen.map((x,i)=>/─{10}/.test(x)?i:-1).filter(i=>i>=0);assert(bars.at(-1)-bars.at(-2)===2,'extra editor rows');if(mode==='regular')assert(tm('display-message','-p','-t',pane,'#{alternate_on} #{mouse_any_flag}').trim()==='0 0','regular ownership');
   results.push({mode,width,height,readOnlyInspection:true,foreignRejected:true,restartToken:true,releaseNoSubmit:true,legacyBlocked:true,atomicQueuedRetry:true,duplicateNoResend:true,metadataPreserved:true,zeroIdleRows:true});
- }catch(error){try{shot('failure')}catch{}throw error}finally{try{tm('kill-server')}catch{}rmSync(dir,{recursive:true,force:true})}
+ }catch(error){try{shot('failure')}catch{}throw error}finally{try{tm('kill-server')}catch{}provider.stop();rmSync(dir,{recursive:true,force:true})}
 }
 writeFileSync(join(out,'summary.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results,null,2));
