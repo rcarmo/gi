@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -240,9 +241,13 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		return
 	}
 	defer stream.Stop()
+	var toolMu sync.Mutex
+	activeTools := map[durable.ID]observedDurableTool{}
 	if err := stream.Start(func(_ context.Context, events []durable.AgentEvent) error {
+		toolMu.Lock()
+		defer toolMu.Unlock()
 		for _, event := range events {
-			r.durableEvent(run, event)
+			r.durableEvent(ctx, run, activeTools, event)
 		}
 		return nil
 	}); err != nil {
@@ -266,6 +271,15 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 				finish(abortErr)
 				return
 			}
+		}
+		if ctx.Err() != nil && !r.engine.closing.Load() {
+			stream.Stop()
+			toolMu.Lock()
+			for task, tool := range activeTools {
+				r.projectDurableToolEvent(ctx, run, task, tool.name, tool.callID, "cancelled", map[string]any{"duration_ms": time.Since(tool.started).Milliseconds()})
+				delete(activeTools, task)
+			}
+			toolMu.Unlock()
 		}
 		finish(err)
 		return
@@ -309,7 +323,23 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 	r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, iterations)
 }
 
-func (r *sessionRunner) durableEvent(run *preparedTurnRun, event durable.AgentEvent) {
+type observedDurableTool struct {
+	name, callID string
+	started      time.Time
+}
+
+func (r *sessionRunner) projectDurableToolEvent(ctx context.Context, run *preparedTurnRun, task durable.ID, name, callID, phase string, payload map[string]any) {
+	if task == 0 || callID == "" {
+		return
+	}
+	payload["tool"], payload["tool_call_id"], payload["occurrence_id"] = name, callID, durableEntryString(task)
+	if err := r.store.AppendTurnEffectEvent(context.WithoutCancel(ctx), run.turnID, run.sessionID, "tool."+phase, payload); err != nil {
+		return // A replaced claim cannot project old watcher events.
+	}
+	r.engine.broadcast(run.sessionID, map[string]any{"type": "tool_activity_changed", "chat_jid": "gi:" + run.sessionID, "turn_id": run.turnID})
+}
+
+func (r *sessionRunner) durableEvent(ctx context.Context, run *preparedTurnRun, activeTools map[durable.ID]observedDurableTool, event durable.AgentEvent) {
 	emit := func(kind string, values map[string]any) {
 		values["type"], values["chat_jid"], values["turn_id"] = kind, "gi:"+run.sessionID, run.turnID
 		r.engine.broadcast(run.sessionID, values)
@@ -322,9 +352,17 @@ func (r *sessionRunner) durableEvent(run *preparedTurnRun, event durable.AgentEv
 			}
 		}
 	case "tool_execution_start":
+		activeTools[event.Task] = observedDurableTool{event.ToolName, event.ToolCallID, time.Now()}
+		r.projectDurableToolEvent(ctx, run, event.Task, event.ToolName, event.ToolCallID, "started", map[string]any{"preview": store.ToolActivityPreview(event.Args)})
 		emit("tool_call_start", map[string]any{"id": event.ToolCallID, "name": event.ToolName})
 		r.engine.PublishRuntimeToolEvent("tool_started", run.sessionID, run.turnID, run.agentID, event.ToolName, event.ToolCallID, 0, nil,
 			map[string]any{"occurrence_id": durableEntryString(event.Task), "arguments": event.Args})
+	case "tool_execution_update":
+		if event.OutputChange != nil {
+			if preview := store.ToolOutputPreview(event.Output); preview != nil {
+				r.projectDurableToolEvent(ctx, run, event.Task, event.ToolName, event.ToolCallID, "output", preview)
+			}
+		}
 	case "tool_execution_end":
 		emit("tool_call_end", map[string]any{"id": event.ToolCallID, "name": event.ToolName})
 		kind := "tool_finished"
@@ -339,6 +377,15 @@ func (r *sessionRunner) durableEvent(run *preparedTurnRun, event durable.AgentEv
 		} else if event.Error != "" {
 			kind, err = "tool_failed", errors.New(event.Error)
 		}
+		terminal := map[string]any{}
+		if tool, ok := activeTools[event.Task]; ok {
+			terminal["duration_ms"] = time.Since(tool.started).Milliseconds()
+			delete(activeTools, event.Task)
+		}
+		if ctx.Err() != nil {
+			kind = "tool_cancelled"
+		}
+		r.projectDurableToolEvent(ctx, run, event.Task, event.ToolName, event.ToolCallID, strings.TrimPrefix(kind, "tool_"), terminal)
 		r.engine.PublishRuntimeToolEvent(kind, run.sessionID, run.turnID, run.agentID, event.ToolName, event.ToolCallID, 0, err, payload)
 	}
 }

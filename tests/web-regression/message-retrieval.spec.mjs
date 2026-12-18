@@ -33,6 +33,8 @@ async function retrieve(page,request,args,expectedError=false){
 }
 
 test('Gi native bounded persisted message ranges stay scoped and quoted across the provider tool loop',async({page},info)=>{
+ // Six sequential durable provider/tool round trips share this test budget.
+ test.setTimeout(90000);
  const env=await environment(info);try{
  const request={get:url=>page.request.get(env.origin+url)};
  const ids=JSON.parse(await fs.readFile(path.join(env.dir,'message-retrieval-ids.json'),'utf8'));

@@ -15,9 +15,12 @@ import { EDITOR_MIN_WIDTH_EVENT } from '../ui/use-splitters.js';
 /** Settings sections need roughly this much room before their two-column layout. */
 const SETTINGS_TAB_MIN_WIDTH = 720;
 
+export const SETTINGS_TAB_OPENING_EVENT = 'gi:settings-tab-opening';
+
 export function SettingsTabBridge({ openEditor }: { openEditor: (path: string, options?: { label?: string }) => void }) {
   useEffect(() => {
     const open = (section: string | null) => {
+      window.dispatchEvent(new Event(SETTINGS_TAB_OPENING_EVENT));
       if (section) (window as any).__piclawSettingsRequestedSection = section;
       openEditor(SETTINGS_TAB_PATH, { label: 'Settings' });
       // After the editor area has rendered, widen it if there is room.

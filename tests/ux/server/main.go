@@ -68,6 +68,7 @@ func main() {
 	var mu sync.Mutex
 	seen := map[string]bool{}
 	gatePattern := regexp.MustCompile(`UX steer gate:([a-zA-Z0-9_-]+)`)
+	toolGatePattern := regexp.MustCompile(`^UX queue gate:([a-zA-Z0-9_-]+)$`)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if os.Getenv("GI_UX_PROVIDERS") != "" && r.Header.Get("Authorization") != "Bearer gi-fixture-provider-key" {
 			http.Error(w, "fixture credential missing", http.StatusUnauthorized)
@@ -86,6 +87,45 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		emit := func(v any) { b, _ := json.Marshal(v); fmt.Fprintf(w, "data: %s\n\n", b); w.(http.Flusher).Flush() }
+		if os.Getenv("GI_UX_TOOL_TERMINAL") != "" {
+			var prompt string
+			if messages, ok := body["messages"].([]any); ok {
+				for _, entry := range messages {
+					message, _ := entry.(map[string]any)
+					switch message["role"] {
+					case "user":
+						prompt, _ = message["content"].(string)
+						if blocks, ok := message["content"].([]any); ok {
+							var text strings.Builder
+							for _, raw := range blocks {
+								if block, ok := raw.(map[string]any); ok {
+									if part, ok := block["text"].(string); ok {
+										text.WriteString(part)
+									}
+								}
+							}
+							prompt = text.String()
+						}
+					case "tool":
+						prompt = "" // This request follows execution of the selected tool.
+					}
+				}
+			}
+			command := ""
+			if match := toolGatePattern.FindStringSubmatch(prompt); len(match) > 1 {
+				path := "'" + strings.ReplaceAll(filepath.Join(gates, match[1]), "'", "'\"'\"'") + "'"
+				command = "printf 'Gi received: %s\\n' 'Queue gate streaming preview'; i=0; while [ ! -f " + path + " ] && [ \"$i\" -lt 400 ]; do sleep 0.1; i=$((i+1)); done"
+			} else if prompt == "UX tool fail: native error" {
+				command = "printf 'native tool fixture failure\\n' >&2; exit 7"
+			}
+			if command != "" {
+				args, _ := json.Marshal(map[string]string{"command": command})
+				call := map[string]any{"index": 0, "id": fmt.Sprintf("call-%d", time.Now().UnixNano()), "type": "function", "function": map[string]any{"name": "bash", "arguments": string(args)}}
+				emit(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"role": "assistant", "tool_calls": []any{call}}, "finish_reason": "tool_calls"}}})
+				fmt.Fprint(w, "data: [DONE]\n\n")
+				return
+			}
+		}
 		if os.Getenv("GI_UX_SIDE_PROMPT") != "" && serveSidePrompt(w, r, body, emit) {
 			return
 		}

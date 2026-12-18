@@ -5,6 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"math/big"
+	"strconv"
+	"strings"
 
 	"github.com/rcarmo/gi/internal/store"
 	"github.com/rcarmo/gi/internal/toolargs"
@@ -41,6 +45,28 @@ func ExecuteMessages(ctx context.Context, rt ToolRuntime, call goai.ToolCall) (s
 		}
 		return executePiclawMessages(ctx, rt, raw)
 	}
+	// The durable SDK may encode an exact safe integer in exponent notation.
+	// Go's int64 decoder only accepts decimal notation; preserve strict types
+	// and reject fractional, string and out-of-range values as before.
+	args := maps.Clone(toolargs.Object(call.Arguments))
+	for _, key := range []string{"after_row", "before_row"} {
+		if value, ok := args[key]; ok {
+			args[key] = decimalMessageRowID(value)
+		}
+	}
+	if rows, ok := args["row_ids"].([]any); ok {
+		ids := make([]any, len(rows))
+		for i, row := range rows {
+			ids[i] = decimalMessageRowID(row)
+		}
+		args["row_ids"] = ids
+	}
+	if args != nil {
+		raw, err = json.Marshal(args)
+		if err != nil {
+			return "", fmt.Errorf("messages: invalid arguments: %w", err)
+		}
+	}
 	q := store.MessageRetrievalQuery{Limit: 50, ContentBytes: store.MaxRetrievedContentBytes}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -62,4 +88,29 @@ func ExecuteMessages(ctx context.Context, rt ToolRuntime, call goai.ToolCall) (s
 	}
 	b, err := json.Marshal(out)
 	return string(b), err
+}
+
+func decimalMessageRowID(value any) any {
+	number, ok := value.(json.Number)
+	if !ok || len(number) > 40 {
+		return value
+	}
+	index := strings.IndexAny(string(number), "eE")
+	if index < 0 {
+		return value
+	}
+	// Bound exponent expansion before exact rational parsing.
+	exponent, err := strconv.Atoi(string(number[index+1:]))
+	if err != nil || exponent < -40 || exponent > 40 {
+		return value
+	}
+	exact, ok := new(big.Rat).SetString(string(number))
+	if !ok || !exact.IsInt() || !exact.Num().IsInt64() {
+		return value
+	}
+	id := exact.Num().Int64()
+	if id <= 0 || id > store.MaxMessageRowID {
+		return value
+	}
+	return id
 }

@@ -542,7 +542,7 @@ test-tool-activity:
 
 .PHONY: test-ux-tool-terminal
 test-ux-tool-terminal: test-tool-activity
-	$(MAKE) test-ux-parity-regression UX_PARITY_ARGS='tests/web-regression/tool-activity.spec.mjs'
+	$(MAKE) test-ux-steer UX_LOCAL_ENV=GI_UX_TOOL_TERMINAL=1 UX_LOCAL_SPEC=tests/web-regression/tool-activity.spec.mjs
 
 .PHONY: test-terminal-tool-identity test-tui-tool-timing
 .PHONY: test-terminal-links
@@ -903,7 +903,7 @@ test-compose-surface-helpers:
 test-ux-compose-surface: build-web
 	mkdir -p $(dir $(UX_LOCAL_BIN))
 	$(GO) build -o $(UX_LOCAL_BIN) ./tests/ux/server
-	GI_UX_COMPOSE_SURFACE=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config=playwright.web-regression.config.mjs tests/web-regression/compose-surface.spec.mjs
+	GI_UX_COMPOSE_SURFACE=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config=playwright.web-regression.config.mjs tests/web-regression/compose-surface.spec.mjs $(UX_PARITY_ARGS)
 
 .PHONY: test-ux-native-workspace
 test-ux-native-workspace: build-web

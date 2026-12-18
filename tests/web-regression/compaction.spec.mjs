@@ -135,7 +135,7 @@ async function settingsManualFixture(page,request,info){
  await page.addInitScript(id=>{if(!localStorage.getItem('gi_session_id'))localStorage.setItem('gi_session_id',id);},main);
  await page.goto('/');const input=page.getByRole('textbox',{name:inputName,exact:true});await expect(input).toBeVisible();await input.fill('settings compaction draft');
  await page.locator('.compose-box input[type=file]').setInputFiles({name:'settings-compact.txt',mimeType:'text/plain',buffer:Buffer.from('preserve settings media')});
- const dialog=page.getByRole('dialog',{name:'Settings',exact:true});
+ const dialog=page.getByRole('region',{name:'Settings',exact:true});
  const open=async()=>{await page.keyboard.press('Control+,');await dialog.getByRole('button',{name:'Compaction',exact:true}).click();await expect(dialog.getByTestId('compaction-policy')).toBeVisible();};
  const gate=resolve(process.env.GI_TEST_RUN_ROOT,'results/ux-parity/queue-gates',`manual-${main}`);mkdirSync(resolve(gate,'..'),{recursive:true});
  return{main,child,input,dialog,open,turns,release:()=>writeFileSync(gate,'go')};
@@ -166,7 +166,7 @@ test('@gi-settings-014 @gi-settings-015 Read-only policy and explicit manual com
   await assertInternalSummaryHidden(page,request,main,summary,'Manual summary of decisions and pending work.');
   expect((await(await request.get(`/api/sessions/${main}/model`)).json()).current).toBe(model);
   if(process.env.GI_SETTINGS_CAPTURE&&info.project.name.startsWith('chromium-')){mkdirSync('test-results/gi-settings-captures',{recursive:true});await page.screenshot({path:`test-results/gi-settings-captures/compaction-${info.project.name}.png`});}
-  await page.keyboard.press('Escape');await expect(input).toHaveValue('settings compaction draft');await expect(page.locator('.compose-file-pill[title="settings-compact.txt"]')).toBeVisible();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toHaveValue('settings compaction draft');await expect(page.locator('.compose-file-pill[title="settings-compact.txt"]')).toBeVisible();
  }finally{release();}
 });
 
@@ -192,7 +192,7 @@ test('@gi-settings-014 @gi-settings-016 Read failure, stale token and run-bound 
   await dialog.getByRole('button',{name:'Stop turn',exact:true}).click();const result=await stopped;expect(result.request().postDataJSON()).toEqual({turn_id:run.turn_id});expect(result.status()).toBe(200);
   await expect.poll(async()=> (await turns()).find(t=>t.id===run.turn_id)?.status).toBe('cancelled');
   await expect(dialog.getByTestId('settings-compaction-progress')).toContainText('Compaction cancelled');
-  await page.keyboard.press('Escape');await expect(input).toHaveValue('settings compaction draft');await expect(page.locator('.compose-file-pill[title="settings-compact.txt"]')).toBeVisible();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toHaveValue('settings compaction draft');await expect(page.locator('.compose-file-pill[title="settings-compact.txt"]')).toBeVisible();
  }finally{unblock();release();}
 });
 
@@ -202,11 +202,11 @@ test('@gi-settings-017 Late accepted compaction response stays with its closed o
  await page.route(`**/api/sessions/${main}/compaction`,async route=>{if(route.request().method()!=='POST')return route.continue();const response=await route.fetch();turnId=(await response.json()).turn_id;held=true;await gate;await route.fulfill({response});done();});
  try{
   await open();await dialog.getByRole('button',{name:'Compact now',exact:true}).click();await expect.poll(()=>held).toBe(true);
-  await page.keyboard.press('Escape');await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+child)}"]`).click();await input.fill('target compaction draft');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+child)}"]`).click();await input.fill('target compaction draft');
   await open();await expect(dialog).toContainText(`gi:${child}`);await expect(dialog.getByTestId('compaction-capability')).toContainText('Not enough eligible context');
   unblock();await delivered;release();await expect.poll(async()=> (await turns()).find(t=>t.id===turnId)?.status).toBe('completed');
   await expect(dialog.getByTestId('settings-compaction-progress')).toHaveCount(0);await expect(dialog.getByRole('alert')).toHaveCount(0);await expect(dialog.getByRole('button',{name:'Compact now',exact:true})).toBeDisabled();
-  await page.keyboard.press('Escape');await expect(input).toHaveValue('target compaction draft');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toHaveValue('target compaction draft');
  }finally{unblock();release();}
 });
 
@@ -217,9 +217,9 @@ test('@gi-settings-017 A held compaction read cannot enable actions in a differe
  try{
   await page.keyboard.press('Control+,');await dialog.getByRole('button',{name:'Compaction',exact:true}).click();await expect.poll(()=>held).toBe(true);
   await expect(dialog.getByRole('button',{name:'Compact now',exact:true})).toBeDisabled();
-  await page.keyboard.press('Escape');await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+child)}"]`).click();await input.fill('held-read target draft');await open();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+child)}"]`).click();await input.fill('held-read target draft');await open();
   unblock();await delivered;await expect(dialog.getByTestId('compaction-capability')).toContainText('Not enough eligible context');await expect(dialog.getByRole('button',{name:'Compact now',exact:true})).toBeDisabled();
-  await page.keyboard.press('Escape');await expect(input).toHaveValue('held-read target draft');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toHaveValue('held-read target draft');
  }finally{unblock();release();}
 });
 

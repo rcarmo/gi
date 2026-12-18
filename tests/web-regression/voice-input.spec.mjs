@@ -34,11 +34,11 @@ test('Voice permission failure is recoverable and Settings/search/pagehide exclu
   await page.getByRole('button',{name:'Start voice input',exact:true}).click();await page.evaluate(()=>window.__voice[0].onerror({error:'not-allowed'}));await expect(page.getByRole('alert').filter({hasText:'permission was denied'})).toBeVisible();await expect(input).toHaveValue('Retain origin');
   for(const action of ['settings','search','pagehide']){
    await page.getByRole('button',{name:'Start voice input',exact:true}).click();await page.evaluate(()=>{const r=window.__voice.at(-1);r.onstart();window.__lateVoice=r.onresult;});
-   if(action==='settings'){await page.keyboard.press('Control+,');await expect(page.getByRole('dialog')).toBeVisible();}
+   if(action==='settings'){await page.keyboard.press('Control+,');await expect(page.getByRole('region',{name:'Settings',exact:true})).toBeVisible();}
    if(action==='search'){await page.getByRole('button',{name:'Search',exact:true}).click();}
    if(action==='pagehide')await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
    await expect.poll(()=>page.evaluate(()=>window.__voice.at(-1).aborts)).toBe(1);await page.evaluate(()=>window.__lateVoice({results:[Object.assign([{transcript:'retired'}],{isFinal:true})]}));
-   if(action==='settings')await page.keyboard.press('Escape');if(action==='search')await page.getByRole('button',{name:'Close search',exact:true}).click();await expect(input).toHaveValue('Retain origin');
+   if(action==='settings')await page.getByRole('button',{name:'Close Settings',exact:true}).click();if(action==='search')await page.getByRole('button',{name:'Close search',exact:true}).click();await expect(input).toHaveValue('Retain origin');
   }
  }finally{await env.close();}
 });
@@ -69,7 +69,7 @@ test('Session switch retires recognition, persists its origin draft and ignores 
   await page.goto(env.origin);const input=page.locator('.compose-box textarea');await expect(input).toBeFocused();const main=await page.evaluate(()=>localStorage.getItem('gi_session_id'));
   const response=await request.post(`${env.origin}/api/sessions`,{data:{agent_id:'voice-test',title:'Voice other'}});const other=(await response.json()).id;await page.reload();await expect(input).toBeFocused();await input.fill('Origin draft');
   await page.getByRole('button',{name:'Start voice input',exact:true}).click();await page.evaluate(()=>{window.__voice[0].onstart();window.__voiceResult('dictation');window.__lateVoice=window.__voice[0].onresult;});await expect(input).toHaveValue('Origin draft dictation');
-  const open=()=>page.locator('.compose-session-trigger-top button').click();await open();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+other)}"]`).click();await expect(input).toHaveValue('');expect(await page.evaluate(()=>localStorage.getItem('gi_session_id'))).toBe(other);
+  const open=()=>page.getByTestId('session-switcher').click();await open();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+other)}"]`).click();await expect(input).toHaveValue('');expect(await page.evaluate(()=>localStorage.getItem('gi_session_id'))).toBe(other);
   expect(await page.evaluate(()=>window.__voice[0].aborts)).toBe(1);await input.fill('Other draft');await page.evaluate(()=>window.__lateVoice({results:[Object.assign([{transcript:'late retired'}],{isFinal:true})]}));await expect(input).toHaveValue('Other draft');
   await open();await page.locator(`[id="compose-session-option-${encodeURIComponent('gi:'+main)}"]`).click();await expect(input).toHaveValue('Origin draft dictation');await page.reload();await expect(input).toHaveValue('Origin draft dictation');expect((await(await request.get(`${env.origin}/api/sessions/${main}/turns`)).json()).turns||[]).toHaveLength(0);
  }finally{await env.close();}

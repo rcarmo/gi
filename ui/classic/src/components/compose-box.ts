@@ -1,3 +1,5 @@
+import { SETTINGS_TAB_OPENING_EVENT } from './settings-tab-bridge.js';
+import { startComposeResizeGesture } from '../gi-compose-resize.js';
 import type { Draft } from "../gi-drafts.js";
 import { PageLeavingError } from '../gi-page-requests.js';
 import { contextPresentation } from '../gi-context-usage.js';
@@ -1222,7 +1224,9 @@ export function ComposeBox({
     const fetchCommands = composeServices.fetchCommands ?? ((chatJid) => getAgentCommands(chatJid));
     const composeStorage = composeServices.browserStorage && typeof composeServices.browserStorage === 'object'
         ? composeServices.browserStorage
-        : { getItem: getLocalStorageItem, setItem: setLocalStorageItem };
+        : { getItem: getLocalStorageItem, setItem: setLocalStorageItem, removeItem: (key: string) => {
+            try { window.localStorage.removeItem(key); } catch { /* Optional browser storage. */ }
+        } };
     const persistBrowserState = composeCapabilities.persistBrowserState !== false;
     const modelPreferenceRuntime = preferenceRuntime === undefined ? (typeof window !== 'undefined' ? window : null) : preferenceRuntime;
     const sessionPreferenceRuntime = modelPreferenceRuntime;
@@ -1373,6 +1377,7 @@ export function ComposeBox({
     const speechInterimTranscriptRef = useRef('');
     const speechLastErrorRef = useRef('');
     const speechPendingStopRef = useRef(false);
+    const speechStartedRef = useRef(false);
     const speechPushToTalkActiveRef = useRef(false);
     const suppressNextSpeechClickRef = useRef(false);
     const submittingRef = useRef(false);
@@ -2112,67 +2117,45 @@ export function ComposeBox({
         requestAnimationFrame(() => textareaRef.current?.focus());
     };
 
-    const startComposeResize = (startHeight, startY, handle) => {
-        const textarea = textareaRef.current;
-        if (!textarea || !handle) return;
+    const resizeGesture = useRef<null | (() => void)>(null);
+    useLayoutEffect(() => () => resizeGesture.current?.(), [currentChatJid]);
 
-        let nextHeight = startHeight;
-        let moved = false;
-        const resizeChat = currentChatJid;
-        handle.classList.add('dragging');
-        document.body.style.cursor = 'row-resize';
-        document.body.style.userSelect = 'none';
-
-        const applyNextHeight = (clientY) => {
-            if (Math.abs(clientY - startY) > 4) moved = true;
-            nextHeight = applyTextareaHeight(textarea, startHeight + (startY - clientY));
-            manualTextareaHeightRef.current = nextHeight;
-        };
-
-        const onMouseMove = (moveEvent) => {
-            applyNextHeight(moveEvent.clientY);
-        };
-
-        const onTouchMove = (moveEvent) => {
-            const touch = moveEvent.touches[0];
-            if (!touch) return;
-            moveEvent.preventDefault();
-            applyNextHeight(touch.clientY);
-        };
-
-        const stop = (event) => {
-            handle.classList.remove('dragging');
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-            if (persistBrowserState) composeStorage.setItem?.(composeHeightStorageKey, String(Math.round(nextHeight)));
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', stop);
-            document.removeEventListener('touchmove', onTouchMove);
-            document.removeEventListener('touchend', stop);
-            document.removeEventListener('touchcancel', stop);
-            if (!moved && event?.type !== 'touchcancel' && textarea.isConnected && resizeChatRef.current === resizeChat) onJumpToLatest?.();
-        };
-
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', stop);
-        document.addEventListener('touchmove', onTouchMove, { passive: false });
-        document.addEventListener('touchend', stop);
-        document.addEventListener('touchcancel', stop);
+    const resizeOwnedBySettings = () => Boolean(document.activeElement?.closest('.settings-dialog'));
+    const commitComposeHeight = (height: number | null) => {
+        manualTextareaHeightRef.current = height;
+        if (persistBrowserState) {
+            if (height == null) composeStorage.removeItem?.(composeHeightStorageKey);
+            else composeStorage.setItem?.(composeHeightStorageKey, String(Math.round(height)));
+        }
+        resizeTextarea();
     };
-
-    const handleComposeResizeMouseDown = (event) => {
+    const beginComposeResize = (event, pointer) => {
+        const textarea = textareaRef.current;
+        if (!textarea || !pointer || resizeOwnedBySettings()) return;
+        event.preventDefault();
+        resizeGesture.current?.();
+        const resizeChat = currentChatJid;
+        resizeGesture.current = startComposeResizeGesture({
+            textarea, handle: event.currentTarget,
+            startHeight: textarea.getBoundingClientRect().height, startY: pointer.clientY,
+            apply: (height: number) => applyTextareaHeight(textarea, height),
+            commit: (height: number) => { resizeGesture.current = null; commitComposeHeight(height); },
+            cancel: () => { resizeGesture.current = null; if (textarea.isConnected) resizeTextarea(textarea); },
+            current: () => textarea.isConnected && resizeChatRef.current === resizeChat && !resizeOwnedBySettings(),
+            jump: onJumpToLatest,
+        });
+    };
+    const handleComposeResizeKey = (event) => {
+        if (event.target !== event.currentTarget || resizeOwnedBySettings()) return;
         const textarea = textareaRef.current;
         if (!textarea) return;
+        if (event.key === 'Home') commitComposeHeight(null);
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            const delta = event.key === 'ArrowUp' ? 10 : -10;
+            commitComposeHeight(clampComposeManualHeight(textarea.getBoundingClientRect().height + delta));
+        } else return;
         event.preventDefault();
-        startComposeResize(textarea.getBoundingClientRect().height, event.clientY, event.currentTarget);
-    };
-
-    const handleComposeResizeTouchStart = (event) => {
-        const textarea = textareaRef.current;
-        const touch = event.touches?.[0];
-        if (!textarea || !touch) return;
-        event.preventDefault();
-        startComposeResize(textarea.getBoundingClientRect().height, touch.clientY, event.currentTarget);
+        event.stopPropagation();
     };
 
     const updateValue = (value) => {
@@ -2211,6 +2194,15 @@ export function ComposeBox({
         setSpeechUiState({ kind: 'idle', title: '', detail: '' });
     }, []);
 
+    const retireSpeechRecognition = useCallback((resetUI = true) => {
+        const native = speechRecognitionRef.current;
+        speechRecognitionRef.current = null;
+        speechPendingStopRef.current = false;
+        speechStartedRef.current = false;
+        try { native?.abort(); } catch { /* The browser may already have stopped. */ }
+        if (resetUI) clearSpeechUiState();
+    }, [clearSpeechUiState]);
+
     const applySpeechComposeValue = useCallback((finalTranscript = speechFinalTranscriptRef.current, interimTranscript = speechInterimTranscriptRef.current) => {
         if (searchMode) return;
         updateValue(mergeSpeechComposeText(speechBaseContentRef.current, finalTranscript, interimTranscript));
@@ -2223,6 +2215,7 @@ export function ComposeBox({
             clearSpeechUiState();
             return;
         }
+        if (!speechStartedRef.current) return;
         try {
             recognition.stop();
         } catch {
@@ -2270,6 +2263,7 @@ export function ComposeBox({
             speechInterimTranscriptRef.current = '';
             speechLastErrorRef.current = '';
             speechPendingStopRef.current = false;
+            speechStartedRef.current = false;
 
             recognition.lang = (typeof navigator !== 'undefined' && navigator.language) ? navigator.language : 'en-US';
             recognition.interimResults = true;
@@ -2280,6 +2274,8 @@ export function ComposeBox({
 
             recognition.onstart = () => {
             if(speechRecognitionRef.current!==recognition||dictationRef.current?.selected)return;
+                speechStartedRef.current = true;
+                if (speechPendingStopRef.current) { stopSpeechRecognition(); return; }
                 setSpeechUiState({
                     kind: 'listening',
                     title: 'Listening…',
@@ -2402,8 +2398,11 @@ export function ComposeBox({
             onPost?.(response);
             return true;
         } catch (error) {
-            console.error('Failed to switch model:', error);
-            alert('Failed to switch model: ' + error.message);
+            if (generation === modelCommandGenerationRef.current && targetChatJid === currentChatJidRef.current) {
+                setShowModelPopup(false);
+                setSubmitError(`Failed to switch model: ${error.message}`);
+                requestAnimationFrame(() => modelHintRef.current?.focus());
+            }
             return false;
         } finally {
             if (generation === modelCommandGenerationRef.current) setSwitchingModel(false);
@@ -2836,6 +2835,9 @@ export function ComposeBox({
         }
         if (showModelPopup) return false;
         if (showSessionPopup) {
+            // Activate an explicitly focused native control normally. Enter
+            // on Close must not select the highlighted session instead.
+            if (e.target?.closest?.('.compose-session-popup button, .compose-session-popup a')) return false;
             const currentSessionPopupEntries = sessionPopupEntriesRef.current;
             const currentIndex = Math.max(0, currentSessionPopupEntries.findIndex(entry => entry.key === sessionPopupKeyRef.current));
             const inSessionSearch = Boolean(e.target?.classList?.contains?.('compose-session-search'));
@@ -3391,9 +3393,7 @@ export function ComposeBox({
     // Auto-resize textarea
     const handleInput = (e) => {
         const value = e.target.value;
-        if (speechRecognitionRef.current && e?.isTrusted) {
-            stopSpeechRecognition();
-        }
+        if (speechRecognitionRef.current && e?.isTrusted) retireSpeechRecognition();
         setSubmitError(null);
         setSubmitNotice(null);
         if (speechUiState.kind === 'guidance' || speechUiState.kind === 'error') {
@@ -3441,32 +3441,24 @@ export function ComposeBox({
     }, []);
 
     useEffect(() => {
-        if (!searchMode) return undefined;
-        void dictationRef.current?.cancel();
-        if (speechRecognitionRef.current) {
-            stopSpeechRecognition();
-        }
-        return undefined;
-    }, [searchMode, stopSpeechRecognition]);
-
-    useEffect(() => {
-        if (speechRecognitionRef.current) {
-            stopSpeechRecognition();
-        }
-        clearSpeechUiState();
-    }, [currentChatJid, clearSpeechUiState, stopSpeechRecognition]);
-
-    useEffect(() => {
-        return () => {
-            if (!speechRecognitionRef.current) return;
-            try {
-                speechRecognitionRef.current.stop();
-            } catch (error) {
-                console.debug('[compose] failed to stop speech recognition during cleanup', error);
-            }
-            speechRecognitionRef.current = null;
+        const retire = () => {
+            void dictationRef.current?.cancel();
+            retireSpeechRecognition();
         };
-    }, []);
+        window.addEventListener(SETTINGS_TAB_OPENING_EVENT, retire);
+        window.addEventListener('pagehide', retire);
+        return () => {
+            window.removeEventListener(SETTINGS_TAB_OPENING_EVENT, retire);
+            window.removeEventListener('pagehide', retire);
+            retireSpeechRecognition(false);
+        };
+    }, [currentChatJid, retireSpeechRecognition]);
+
+    useEffect(() => {
+        if (!searchMode) return;
+        void dictationRef.current?.cancel();
+        retireSpeechRecognition();
+    }, [searchMode, retireSpeechRecognition]);
 
     useEffect(() => {
         if (!statusNoticeIsCompaction) return;
@@ -3556,12 +3548,14 @@ export function ComposeBox({
                 aria-orientation="horizontal"
                 aria-label=${t('compose.resizeInput')}
                 title=${t('compose.resizeInputHint')}
-                onMouseDown=${handleComposeResizeMouseDown}
-                onTouchStart=${handleComposeResizeTouchStart}
+                tabindex="0"
+                onKeyDown=${handleComposeResizeKey}
+                onMouseDown=${e => { if (e.button === 0) beginComposeResize(e, e); }}
+                onTouchStart=${e => beginComposeResize(e, e.touches?.[0])}
             >${onJumpToLatest && html`<button type="button" class="compose-latest-handle" aria-label=${timelineHasNew ? 'New messages — jump to latest' : 'Jump to latest message'} title="Jump to latest message" onClick=${(event) => { if (event.detail === 0) onJumpToLatest(); }}><span class="compose-latest-chevron compose-latest-chevron-left" aria-hidden="true"></span><span class="compose-latest-chevron compose-latest-chevron-right" aria-hidden="true"></span></button>`}</div>
             ${submissionFeedback && html`<div class="agent-status" role="status" aria-live="polite" data-submission-state="sending"><div class="agent-status-spinner" aria-hidden="true"></div><span class="status-text">Sending…</span></div>`}
             ${speechUiVisible && html`
-                <div class=${`compose-inline-status compose-speech-status compose-speech-status-${speechUiState.kind}`} role="status" aria-live="polite">
+                <div class=${`compose-inline-status compose-speech-status compose-speech-status-${speechUiState.kind}`} role=${speechUiState.kind === 'error' ? 'alert' : 'status'}>
                     <div class="compose-inline-status-row">
                         <span class=${buildComposeStatusDotClass({ pulsing: speechUiPulsing })} aria-hidden="true"></span>
                         <span class="compose-inline-status-title">${speechUiState.title}</span>
@@ -4141,6 +4135,7 @@ export function ComposeBox({
                             onPointerLeave=${stopSpeechButtonPushToTalk}
                             title=${speechButtonTitle}
                             aria-label=${speechButtonTitle}
+                            aria-pressed=${speechButtonActive ? 'true' : 'false'}
                             type="button"
                         >
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

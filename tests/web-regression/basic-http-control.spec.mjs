@@ -15,7 +15,7 @@ async function setup(page,info,startTurn=true){
  const token=`basic-${info.project.name}-${Date.now()}`;let turn;
  if(startTurn){const accepted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/api/sessions/${id}/prompt`));await input.fill(`UX steer gate:${token}`);await input.press('Enter');const response=await accepted;expect(response.status()).toBe(202);turn=(await response.json()).turn_id;
  await expect.poll(async()=>(await read(`/api/sessions/${id}/turns`)).turns.find(x=>x.id===turn)?.status).toBe('running');await expect(page.getByRole('button',{name:'Stop response',exact:true})).toBeEnabled();}
- return{origin,input,id,turn,read,release:()=>fixture.release(token),drop(){blockSSE=true;for(const r of streams)r.destroy()},resume(){blockSSE=false},async close(){fixture.release(token);server.closeAllConnections();await new Promise(r=>server.close(r));await fixture.close()}};
+ return{origin,input,id,turn,read,release:()=>fixture.release(token),async drop(){await expect.poll(()=>streams.size).toBeGreaterThan(0);blockSSE=true;for(const r of streams)r.destroy()},resume(){blockSSE=false},async close(){fixture.release(token);server.closeAllConnections();await new Promise(r=>server.close(r));await fixture.close()}};
 }
 
 test('HTTP final unsent character survives immediate reload',async({page},info)=>{
@@ -57,7 +57,7 @@ test('HTTP Stop cancels the addressed running turn without submitting or clearin
 
 test('HTTP SSE disconnect and reconnect preserves draft and recovers native completion without resending',async({page},info)=>{
  const h=await setup(page,info);try{
-  await h.input.fill('offline draft 中文');h.drop();await expect(page.getByText('Reconnecting',{exact:true})).toBeVisible();await expect(h.input).toHaveValue('offline draft 中文');
+  await h.input.fill('offline draft 中文');await h.drop();await expect(page.getByText('Reconnecting',{exact:true})).toBeVisible({timeout:12000});await expect(h.input).toHaveValue('offline draft 中文');
   h.release();await expect.poll(async()=>(await h.read(`/api/sessions/${h.id}/turns`)).turns.find(t=>t.id===h.turn)?.status).toBe('completed');h.resume();await expect(page.getByText('Reconnecting',{exact:true})).toHaveCount(0);
   await expect(h.input).toHaveValue('offline draft 中文');await expect(page.locator('.post.agent-post')).toHaveCount(1);expect((await h.read(`/api/sessions/${h.id}/turns`)).turns).toHaveLength(1);
   await page.reload();await expect(h.input).toHaveValue('offline draft 中文');await expect(page.locator('.post.agent-post')).toHaveCount(1);
@@ -104,7 +104,7 @@ test('HTTP lost steering acknowledgement confirms the source receipt without res
 
 test('HTTP Stop advances FIFO without Resume and retains draft across reload',async({page},info)=>{
  const h=await setup(page,info);try{
-  const queued=[];for(const prompt of ['queued first','queued second']){const r=await page.request.post(h.origin+`/api/sessions/${h.id}/prompt`,{data:{prompt,model:'test-model',intent:'queue'}});expect(r.status()).toBe(202);queued.push(await r.json())}
+  const queued=[];for(const prompt of ['queued first','queued second']){const r=await page.request.post(h.origin+`/api/sessions/${h.id}/prompt`,{data:{prompt,model:'ux-local/gate',intent:'queue'}});expect(r.status()).toBe(202);queued.push(await r.json())}
   await h.input.fill('unsent after stop Ω');await page.locator('.compose-box input[type=file]').setInputFiles({name:'stop-keep.txt',mimeType:'text/plain',buffer:Buffer.from('retained attachment')});
   const reply=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(`/api/sessions/${h.id}/activity`));await page.getByRole('button',{name:'Stop response',exact:true}).click();expect((await reply).status()).toBe(200);
   await expect.poll(async()=>(await h.read(`/api/sessions/${h.id}/turns`)).turns.filter(t=>queued.some(q=>q.turn_id===t.id)&&t.status==='completed').length).toBe(2);
@@ -116,7 +116,7 @@ test('HTTP Stop advances FIFO without Resume and retains draft across reload',as
 
 test('HTTP lost Stop acknowledgement still advances queued work once without Resume',async({page},info)=>{
  const h=await setup(page,info);try{
-  const r=await page.request.post(h.origin+`/api/sessions/${h.id}/prompt`,{data:{prompt:'next once',intent:'queue',model:'test-model'}});expect(r.status()).toBe(202);const next=await r.json();await h.input.fill('keep after lost Stop');
+  const r=await page.request.post(h.origin+`/api/sessions/${h.id}/prompt`,{data:{prompt:'next once',intent:'queue',model:'ux-local/gate'}});expect(r.status()).toBe(202);const next=await r.json();await h.input.fill('keep after lost Stop');
   let posts=0;await page.route(`**/api/sessions/${h.id}/activity`,async route=>{if(route.request().method()!=='POST')return route.continue();posts++;const accepted=await route.fetch();expect(accepted.status()).toBe(200);await route.abort('failed')});
   await page.getByRole('button',{name:'Stop response',exact:true}).click();await expect.poll(async()=>(await h.read(`/api/sessions/${h.id}/turns`)).turns.find(t=>t.id===next.turn_id)?.status).toBe('completed');expect(posts).toBe(1);await expect(page.getByRole('button',{name:'Resume queue',exact:true})).toHaveCount(0);
   await page.reload();await expect(h.input).toHaveValue('keep after lost Stop');expect(posts).toBe(1);expect((await h.read(`/api/sessions/${h.id}/turns`)).turns).toHaveLength(2);

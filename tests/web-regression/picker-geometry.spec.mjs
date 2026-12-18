@@ -4,14 +4,21 @@ import {journeyEnvironment} from '../ux/support/journey-environment.mjs';
 
 const rules=reference.rules;
 async function assertGeometry(page,kind){
- const g=await page.evaluate(()=>{
+ const g=await page.evaluate(kind=>{
   const popup=document.querySelector('.compose-model-popup'),anchor=document.querySelector('.compose-input-main'),compose=document.querySelector('.compose-box');
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom,right:r.right};};
-  return {p:rect(popup),a:rect(anchor),c:rect(compose),padding:[getComputedStyle(compose).paddingLeft,getComputedStyle(compose).paddingRight],position:getComputedStyle(popup).position,overflow:popup.scrollWidth-popup.clientWidth,vw:innerWidth,vh:innerHeight};
- });
+  const trigger=document.querySelector('.compose-model-hint-btn'),statusbar=document.querySelector('.workbench-statusbar');
+  const docked=kind==='model'&&trigger&&statusbar?{trigger:rect(trigger),bar:rect(statusbar)}:null;
+  return {p:rect(popup),a:rect(anchor),docked,padding:[getComputedStyle(compose).paddingLeft,getComputedStyle(compose).paddingRight],position:getComputedStyle(popup).position,overflow:popup.scrollWidth-popup.clientWidth,vw:innerWidth,vh:innerHeight};
+ },kind);
  expect(g.padding).toEqual([`${rules.composerInlinePadding}px`,`${rules.composerInlinePadding}px`]);
  if(g.vw<=rules.mobileMaxWidth){
   expect(g.position).toBe('fixed');expect(Math.abs(g.p.x-rules.mobileInset)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.y-rules.mobileInset)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.w-(g.vw-2*rules.mobileInset))).toBeLessThanOrEqual(1);expect(Math.abs(g.p.h-(g.vh-2*rules.mobileInset))).toBeLessThanOrEqual(1);
+ }else if(g.docked){
+  // v4 uses the workbench status bar as the fixed desktop model anchor.
+  const width=Math.min(rules.modelMaxWidth,g.vw-rules.modelViewportGutter);
+  const left=Math.max(12,Math.min(g.docked.trigger.x,g.vw-width-12));
+  expect(g.position).toBe('fixed');expect(Math.abs(g.p.x-left)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.w-width)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.bottom-g.docked.bar.y+rules.desktopGap)).toBeLessThanOrEqual(1);
  }else{
   expect(g.position).toBe('absolute');expect(Math.abs(g.p.x-g.a.x)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.bottom-(g.a.y-rules.desktopGap))).toBeLessThanOrEqual(1);
   const expected=kind==='session'?g.a.w:Math.min(rules.modelMaxWidth,g.vw-rules.modelViewportGutter,g.a.w);expect(Math.abs(g.p.w-expected)).toBeLessThanOrEqual(1);
@@ -42,7 +49,7 @@ for(const kind of ['session','model'])test(`Pinned Classic ${kind} picker geomet
   await page.route('**/*',route=>{if(!['GET','HEAD','OPTIONS'].includes(route.request().method())){writes.push(new URL(route.request().url()).pathname);return route.abort();}return route.continue();});
   const trigger=kind==='session'?page.getByRole('button',{name:/Manage sessions for/}).last():page.locator('.compose-model-hint-btn');
   await trigger.click();const popup=page.locator('.compose-model-popup');await expect(popup).toBeVisible();
-  const search=page.getByRole(kind==='session'?'searchbox':'combobox',{name:kind==='session'?'Search sessions':'Search models',exact:true});await expect(search).toBeVisible();
+  const search=popup.getByRole(kind==='session'?'searchbox':'combobox',{name:kind==='session'?'Search sessions':'Search models',exact:true});await expect(search).toBeVisible();
   await assertGeometry(page,kind);await search.fill('zz-no-match');await search.focus();
   for(const width of [639,640,390,820]){await page.setViewportSize({width,height:900});await assertGeometry(page,kind);await expect(search).toHaveValue('zz-no-match');await expect(search).toBeFocused();}
   await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);await expect(trigger).toBeFocused();
