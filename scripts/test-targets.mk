@@ -538,7 +538,7 @@ build-pane-host-fixture:
 .PHONY: test-tool-activity
 test-tool-activity:
 	$(TESTPROFILE) gotest $(RACE) -count=3 ./internal/store ./internal/web ./internal/turn -run 'ToolActivity|ToolPreview|SessionActivity|ToolTerminal'
-	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit
+	$(MAKE) -s -C $(GI_UI) test
 
 .PHONY: test-ux-tool-terminal
 test-ux-tool-terminal: test-tool-activity
@@ -653,7 +653,7 @@ test-pi-preparation-steer:
 .PHONY: test-ux-queue-return
 
 test-ux-queue-return:
-	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit/
+	$(MAKE) -s -C $(GI_UI) test
 	$(MAKE) test-ux-parity-regression UX_PARITY_ARGS='tests/web-regression/queue-return.spec.mjs'
 
 .PHONY: diagnose-webkit-unload
@@ -859,7 +859,7 @@ test-ux-notifications: build-web
 
 .PHONY: test-voice-input-helpers test-ux-voice-input
 test-voice-input-helpers:
-	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit/
+	$(MAKE) -s -C $(GI_UI) test
 
 test-ux-voice-input: build-web
 	mkdir -p $(dir $(UX_LOCAL_BIN))
@@ -868,7 +868,7 @@ test-ux-voice-input: build-web
 
 .PHONY: test-ux-session-panel test-session-panel-helpers
 test-session-panel-helpers:
-	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit/
+	$(MAKE) -s -C $(GI_UI) test
 
 test-ux-session-panel: build-web
 	mkdir -p $(dir $(UX_LOCAL_BIN))
@@ -877,7 +877,7 @@ test-ux-session-panel: build-web
 
 .PHONY: test-ux-model-panel test-model-panel-helpers
 test-model-panel-helpers:
-	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit/
+	$(MAKE) -s -C $(GI_UI) test
 
 .PHONY: test-ux-compose-escape
 
@@ -898,7 +898,7 @@ test-ux-model-panel: build-web
 
 .PHONY: test-ux-compose-surface test-compose-surface-helpers
 test-compose-surface-helpers:
-	$(MAKE) -s -C $(GI_UI) deps && cd $(GI_UI) && $(BUN) test tests/unit
+	$(MAKE) -s -C $(GI_UI) test
 
 test-ux-compose-surface: build-web
 	mkdir -p $(dir $(UX_LOCAL_BIN))
