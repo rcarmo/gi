@@ -873,7 +873,7 @@ test-session-panel-helpers:
 test-ux-session-panel: build-web
 	mkdir -p $(dir $(UX_LOCAL_BIN))
 	$(GO) build -o $(UX_LOCAL_BIN) ./tests/ux/server
-	GI_UX_SESSION_PANEL=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config=playwright.web-regression.config.mjs tests/web-regression/session-panel.spec.mjs
+	GI_UX_SESSION_PANEL=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config=playwright.web-regression.config.mjs tests/web-regression/session-panel.spec.mjs $(UX_PARITY_ARGS)
 
 .PHONY: test-ux-model-panel test-model-panel-helpers
 test-model-panel-helpers:

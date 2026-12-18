@@ -9,7 +9,7 @@ test('Native session panel exposes row metadata and leading pin without selectin
   const created=await request.post(`${env.origin}/api/sessions`,{data:{agent_id:'panel',title:'Another session'}});expect(created.status()).toBe(201);const other=(await created.json()).id;
   // Reload reads native catalogue and restores this session's draft.
   await page.reload();await expect(input).toHaveValue('Session panel retained draft Ω');
-  const trigger=page.locator('.compose-session-trigger-top button');await trigger.click();const panel=page.locator('.compose-session-popup'),search=panel.getByRole('searchbox',{name:'Search sessions',exact:true});await expect(search).toBeFocused();
+  const trigger=page.getByTestId('session-switcher');await trigger.click();const panel=page.locator('.compose-session-popup'),search=panel.getByRole('searchbox',{name:'Search sessions',exact:true});await expect(search).toBeFocused();
   await expect(panel.locator('.compose-session-popup-header')).toContainText('Search sessions');
   const row=panel.locator(`[id="compose-session-option-gi%3A${other}"]`),current=panel.locator(`[id="compose-session-option-gi%3A${main}"]`);
   await expect(row.locator('.compose-session-row-label')).toHaveText('@another-session');await expect(row.locator('.compose-session-row-jid')).toHaveText(`gi:${other}`);await expect(current.locator('.compose-session-status-pill.current')).toHaveText('current');
@@ -30,8 +30,8 @@ test('Session search initial selection settles before first-frame Arrow navigati
   expect((await request.patch(`${env.origin}/api/sessions/${main}`,{data:{action:'rename',title:'boundary-main'}})).ok()).toBe(true);
   const response=await request.post(`${env.origin}/api/sessions`,{data:{agent_id:'panel',title:'boundary-other'}});const other=(await response.json()).id;
   expect((await request.post(`${env.origin}/api/sessions`,{data:{agent_id:'panel',title:'unmatched'}})).ok()).toBe(true);
-  await page.reload();await expect(input).toBeFocused();await page.locator('.compose-session-trigger-top button').click();
-  const search=page.getByRole('searchbox',{name:'Search sessions',exact:true});await expect(search).toBeFocused();
+  await page.reload();await expect(input).toBeFocused();await page.getByTestId('session-switcher').click();
+  const search=page.locator('.compose-session-popup').getByRole('searchbox',{name:'Search sessions',exact:true});await expect(search).toBeFocused();
   await expect(page.locator('.compose-session-popup-results [role=option]')).toHaveCount(3);
   const result=await page.evaluate(()=>new Promise(resolve=>{
    const search=document.querySelector('.compose-session-search'),menu=document.querySelector('.compose-session-popup-results');

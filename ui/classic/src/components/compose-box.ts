@@ -1270,7 +1270,7 @@ export function ComposeBox({
     const [showModelPopup, setShowModelPopup] = useState(false);
     const [showSessionPopup, setShowSessionPopup] = useState(false);
     const [sessionPopupQuery, setSessionPopupQuery] = useState('');
-    const [pinnedSessionChatJids, setPinnedSessionChatJids] = useState(() => readSessionPickerPreferences(sessionPreferenceRuntime).pinnedChatJids);
+    const [localPinnedSessionChatJids, setPinnedSessionChatJids] = useState(() => readSessionPickerPreferences(sessionPreferenceRuntime).pinnedChatJids);
     const [pendingPurgeChatJid, setPendingPurgeChatJid] = useState(null);
     const [pendingPruneChatJid, setPendingPruneChatJid] = useState(null);
     const [hiddenSessionChatJids, setHiddenSessionChatJids] = useState(() => new Set());
@@ -1597,6 +1597,10 @@ export function ComposeBox({
         return parent || null;
     })();
     const switchableChatAgents = useMemo(() => resolveSessionPopupChats(activeChatAgents, currentChatJid, hiddenSessionChatJids), [activeChatAgents, currentChatJid, hiddenSessionChatJids]);
+    const pinSession = composeServices.pinSession;
+    const pinnedSessionChatJids = useMemo(() => typeof pinSession === 'function'
+        ? switchableChatAgents.filter(chat => chat.pinned && !chat.archived_at).map(chat => chat.chat_jid)
+        : localPinnedSessionChatJids, [pinSession, switchableChatAgents, localPinnedSessionChatJids]);
     const pinnedSessionChatJidSet = useMemo(() => new Set(pinnedSessionChatJids), [pinnedSessionChatJids]);
     const filteredSessionChats = useMemo(() => filterSessionPickerChats(switchableChatAgents, sessionPopupQuery), [switchableChatAgents, sessionPopupQuery]);
     const sessionPopupSections = useMemo(
@@ -2005,6 +2009,14 @@ export function ComposeBox({
     const sessionPopupIndex = Math.max(0, sessionPopupEntries.findIndex(entry => entry.key === sessionPopupKey));
 
     const toggleSessionPin = useCallback((chatJid) => {
+        if (typeof pinSession === 'function') {
+            const chat = sessionPopupChatsRef.current.find(row => row.chat_jid === chatJid);
+            if (!chat || chat.archived_at || chat.capabilities?.pin === false) return;
+            void Promise.resolve(pinSession(chatJid, !chat.pinned)).catch(error => {
+                setSubmitError(error?.message || 'Failed to update session pin.');
+            });
+            return;
+        }
         const preferences = togglePinnedSessionChatJid(chatJid, sessionPreferenceRuntime);
         setPinnedSessionChatJids(preferences.pinnedChatJids);
         const currentEntries = sessionPopupEntriesRef.current;
@@ -2023,7 +2035,7 @@ export function ComposeBox({
         sessionPopupEntriesRef.current = [...nextEntries, ...actionEntries];
         const nextIndex = resolveSessionPickerChatIndex(nextChats, chatJid);
         if (nextIndex >= 0) selectSessionPopupEntry(nextEntries[nextIndex]);
-    }, [currentChatJid, selectSessionPopupEntry]);
+    }, [currentChatJid, pinSession, selectSessionPopupEntry]);
 
     const handleRenameSession = async (event) => {
         if (event?.preventDefault) event.preventDefault();
@@ -3841,7 +3853,7 @@ export function ComposeBox({
                                     return html`
                                         ${sectionStart && html`<div class="compose-session-section-heading" role="presentation">${section.label}</div>`}
                                         <div key=${chat.chat_jid} class=${`compose-model-popup-item-row${archived ? ' archived' : ''}`}>
-                                            ${archived
+                                            ${archived || chat.capabilities?.pin === false
                                                 ? html`<span class="compose-session-row-pin-spacer" aria-hidden="true"></span>`
                                                 : html`<button
                                                     type="button"
