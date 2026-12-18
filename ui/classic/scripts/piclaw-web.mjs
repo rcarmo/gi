@@ -72,6 +72,9 @@ export function piclawWebAdapter(root) {
       contents: (await Bun.file(args.path).text()).replaceAll('/static/classic/dist/', '/dist/'), loader: 'ts',
     }));
     build.onResolve({ filter: /^\.\.?\// }, args => {
+      if (args.path === '../ui/upload-transfers.js' && args.importer === resolve(root, piclawWebDir(root), 'web/src/components/workspace-explorer.ts')) {
+        return { path: resolve(root, 'src/gi-workspace-transfers.ts') };
+      }
       if (args.path === './post-runtime-safety.js' && args.importer === resolve(root, piclawWebDir(root), 'web/src/components/post.ts')) {
         return { path: resolve(root, 'src/gi-clipboard-safety.ts') };
       }

@@ -235,3 +235,26 @@ test('workbench Explorer closes left-anchored without submitting the draft', asy
   await expect(input).toHaveValue('workspace motion must not submit this draft');
   expect(prompts).toBe(0);
 });
+
+test('Explorer uploads file bytes through Gi and opens the uploaded file', async ({ page, request }) => {
+  const name = `browser-upload-${Date.now()}.md`;
+  const text = '# Browser workspace upload\n\nUTF-8: γ.';
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Explorer', exact: true }).click();
+  const explorer = page.getByRole('tabpanel', { name: 'Explorer', exact: true });
+  await expect(explorer).toBeVisible();
+  const accepted = page.waitForResponse(response => response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === '/api/workspace/upload');
+  try {
+    await explorer.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/markdown', buffer: Buffer.from(text) });
+    expect((await accepted).ok()).toBe(true);
+    expect((await apiGet(request, `/api/workspace/file?path=${encodeURIComponent(name)}`)).content).toBe(text);
+    const row = explorer.getByRole('treeitem', { name, exact: true });
+    await expect(row).toHaveAttribute('aria-selected', 'true');
+    await explorer.getByRole('button', { name: 'Open in editor', exact: true }).click();
+    await expect(page.locator('.cm-editor')).toContainText('UTF-8: γ.');
+  } finally {
+    await request.delete(`/api/workspace/file?path=${encodeURIComponent(name)}`);
+  }
+});
