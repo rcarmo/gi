@@ -18,7 +18,10 @@ async function assertGeometry(page,kind){
   // v4 uses the workbench status bar as the fixed desktop model anchor.
   const width=Math.min(rules.modelMaxWidth,g.vw-rules.modelViewportGutter);
   const left=Math.max(12,Math.min(g.docked.trigger.x,g.vw-width-12));
-  expect(g.position).toBe('fixed');expect(Math.abs(g.p.x-left)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.w-width)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.bottom-g.docked.bar.y+rules.desktopGap)).toBeLessThanOrEqual(1);
+  expect(g.position).toBe('fixed');expect(Math.abs(g.p.x-left)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.w-width)).toBeLessThanOrEqual(1);await expect.poll(() => page.evaluate(gap => {
+   const popup=document.querySelector('.compose-model-catalogue'),bar=document.querySelector('.workbench-statusbar');
+   return Math.abs(popup.getBoundingClientRect().bottom-bar.getBoundingClientRect().top+gap);
+  },rules.desktopGap)).toBeLessThanOrEqual(1);
  }else{
   expect(g.position).toBe('absolute');expect(Math.abs(g.p.x-g.a.x)).toBeLessThanOrEqual(1);expect(Math.abs(g.p.bottom-(g.a.y-rules.desktopGap))).toBeLessThanOrEqual(1);
   const expected=kind==='session'?g.a.w:Math.min(rules.modelMaxWidth,g.vw-rules.modelViewportGutter,g.a.w);expect(Math.abs(g.p.w-expected)).toBeLessThanOrEqual(1);

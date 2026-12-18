@@ -992,4 +992,6 @@ Direct port of Piclaw's `/meters` functionality. On by default until slash comma
 ### v0.3.0 release CI repair
 
 - [x] Restore browser profile analysis and build the frontend before testing generated chunks. Repair durable context measurement, draft receipt recovery and Settings focus/cancellation. Local gates passed: 3,087 profiled Go tests, 32 profiled HTTP send tests, 18 context-meter cases, 42 startup journeys, and six cases each for focused passkey and notification logout checks.
-- [ ] Repair the remaining required release jobs, including the terminal retry fixture, durable tool events and message retrieval, and composer regressions. Run the full CI workflow without publishing before creating another release tag.
+- [x] Repair the terminal fixtures, durable tool events and message retrieval, composer resize, voice ownership, picker anchoring and HTTP reconnect. Verified locally: 12 terminal PTY configurations, 12 tool-event cases, six retrieval cases, 36 composer cases, 30 voice cases, 24 picker cases and six reconnect cases. Branch CI also passed 195 passkey cases on the first repair run.
+- [x] Project the exact durable journal summary for manual compaction; the focused browser case passed.
+- [ ] Finish model and session panel regressions, automatic compaction and cancellation coverage, and the thinking and shared compatibility gates. Require a green non-publishing CI run before creating a new release tag.

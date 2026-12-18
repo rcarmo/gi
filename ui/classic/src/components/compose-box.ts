@@ -1175,7 +1175,6 @@ export function ComposeBox({
     sessionInventoryStatus = 'ready',
     currentChatJid = 'web:default',
     connectionStatus = 'connected',
-    stateAccessFailed = false,
     onSetFileRefs,
     onSetFolderRefs,
     onSetMessageRefs,
@@ -1554,7 +1553,7 @@ export function ComposeBox({
         : null;
     const notificationTitle = notificationActive ? 'Disable notifications' : 'Enable notifications';
     const hasAttachments = mediaFiles.length > 0 || fileRefs.length > 0 || folderRefs.length > 0 || messageRefs.length > 0;
-    const connectionStatusPresentation = useConnectionStatusPresentation(stateAccessFailed ? connectionStatus : 'connected');
+    const connectionStatusPresentation = useConnectionStatusPresentation(connectionStatus);
     const connectionStatusLabel = connectionStatusPresentation.label;
     const connectionStatusTitle = connectionStatusPresentation.title;
     const resolvedSubmitButtonState = resolveComposeSubmitButtonState(isAgentActive, canSend, statusNoticeIsCompaction);
@@ -3528,15 +3527,19 @@ export function ComposeBox({
     const [modelPopupAnchor, setModelPopupAnchor] = useState(null);
     useLayoutEffect(() => {
         if (!showModelPopup || !statusbarSlot) { setModelPopupAnchor(null); return undefined; }
+        const statusbar = statusbarSlot.closest('.workbench-statusbar');
         const measure = () => {
             const rect = modelHintRef.current?.getBoundingClientRect?.();
-            const bar = statusbarSlot.closest?.('.workbench-statusbar')?.getBoundingClientRect?.();
+            const bar = statusbar?.getBoundingClientRect();
             if (!rect || !bar) return;
-            setModelPopupAnchor({ left: Math.round(rect.left), bottom: Math.round(window.innerHeight - bar.top + 6) });
+            const left = Math.round(rect.left), bottom = Math.round(window.innerHeight - bar.top + 6);
+            setModelPopupAnchor(previous => previous?.left === left && previous?.bottom === bottom ? previous : { left, bottom });
         };
         measure();
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+        if (statusbar) observer?.observe(statusbar);
         window.addEventListener('resize', measure);
-        return () => window.removeEventListener('resize', measure);
+        return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
     }, [showModelPopup, statusbarSlot]);
     useEffect(() => () => { if (statusbarSlot) render(null, statusbarSlot); }, [statusbarSlot]);
 

@@ -518,7 +518,9 @@ jobs:
   message-retrieval-browser:
     name: Bounded session message retrieval
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The profiled Go prerequisite takes about four minutes on a cold runner;
+    # leave room for all six serial browser projects and their profile summary.
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
