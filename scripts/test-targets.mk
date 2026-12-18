@@ -654,7 +654,7 @@ test-pi-preparation-steer:
 
 test-ux-queue-return:
 	$(MAKE) -s -C $(GI_UI) test
-	$(MAKE) test-ux-parity-regression UX_PARITY_ARGS='tests/web-regression/queue-return.spec.mjs'
+	$(MAKE) test-ux-steer UX_LOCAL_ENV=GI_UX_QUEUE_RETURN=1 UX_LOCAL_SPEC=tests/web-regression/queue-return.spec.mjs
 
 .PHONY: diagnose-webkit-unload
 diagnose-webkit-unload:

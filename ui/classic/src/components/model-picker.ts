@@ -23,6 +23,8 @@ function formatModelBadges(entry) {
 
 export function ClassicModelPicker({
     anchor = null,
+    listboxId,
+    showThinking = false,
     entries,
     loading = false,
     switching = false,
@@ -42,11 +44,13 @@ export function ClassicModelPicker({
     const optionRefs = useRef(new Map());
     const instanceIdRef = useRef(null);
     if (instanceIdRef.current == null) instanceIdRef.current = ++modelPickerInstanceCounter;
-    const searchId = `compose-model-search-${instanceIdRef.current}`;
-    const resultsId = `compose-model-results-${instanceIdRef.current}`;
+    const pickerId = listboxId || instanceIdRef.current;
+    const searchId = `compose-model-search-${pickerId}`;
+    const resultsId = listboxId || `compose-model-results-${instanceIdRef.current}`;
+    const busy = loading || switching;
     const projection = useMemo(
-        () => buildModelPickerProjection(entries, { query }),
-        [entries, query],
+        () => buildModelPickerProjection(loading ? [] : entries, { query }),
+        [entries, loading, query],
     );
     const selectableEntries = useMemo(
         () => projection.renderedEntries,
@@ -64,13 +68,17 @@ export function ClassicModelPicker({
     }, [activeKey, selectableEntries]);
 
     useEffect(() => {
+        if (switching) setActiveKey(selectableEntries.find(entry => entry.current)?.key ?? null);
+    }, [switching, selectableEntries]);
+
+    useEffect(() => {
         optionRefs.current.get(activeKey)?.scrollIntoView?.({ block: 'nearest' });
     }, [activeKey]);
 
     const choose = useCallback((entry) => {
-        if (!entry || switching) return;
+        if (!entry || busy) return;
         onSelect(entry);
-    }, [onSelect, switching]);
+    }, [onSelect, busy]);
 
     const handleKeyboard = useCallback((event) => {
         if (event.isComposing) return;
@@ -88,6 +96,10 @@ export function ClassicModelPicker({
             return;
         }
         if (event.target !== searchRef.current) return;
+        if (busy) {
+            if (event.key === 'Enter' || actions[event.key]) event.preventDefault();
+            return;
+        }
         if (event.key === 'Enter') {
             const entry = projection.renderedEntries.find((candidate) => candidate.key === activeKey);
             if (entry) {
@@ -101,21 +113,23 @@ export function ClassicModelPicker({
         if (!action || ((event.key === 'Home' || event.key === 'End') && !event.ctrlKey && !event.metaKey)) return;
         event.preventDefault();
         setActiveKey(moveModelPickerActiveKey(projection.renderedEntries, activeKey, action));
-    }, [activeKey, choose, onClose, onTogglePin, projection.renderedEntries]);
+    }, [activeKey, busy, choose, onClose, onTogglePin, projection.renderedEntries]);
 
     const renderEntry = (entry) => {
         const selected = entry.current;
-        const active = entry.key === activeKey;
+        const active = !busy && entry.key === activeKey;
         const badges = formatModelBadges(entry);
         return html`
             <button
-                id=${optionId(instanceIdRef.current, entry.key)}
+                id=${optionId(pickerId, entry.key)}
                 key=${entry.key}
                 type="button"
                 role="option"
                 aria-label=${`${entry.displayName}, ${entry.pinned ? 'pinned' : 'not pinned'}. Alt+Enter to ${entry.pinned ? 'unpin' : 'pin'}.`}
                 aria-keyshortcuts="Alt+Enter"
                 aria-selected=${selected ? 'true' : 'false'}
+                aria-disabled=${switching ? 'true' : 'false'}
+                disabled=${switching}
                 tabIndex=${-1}
                 class=${`compose-model-catalogue-option${selected ? ' selected' : ''}${active ? ' focused' : ''}`}
                 ref=${(node) => node ? optionRefs.current.set(entry.key, node) : optionRefs.current.delete(entry.key)}
@@ -127,7 +141,7 @@ export function ClassicModelPicker({
                     class=${`compose-model-catalogue-pin${entry.pinned ? ' pinned' : ''}`}
                     aria-hidden="true"
                     title=${entry.pinned ? 'Unpin model' : 'Pin model'}
-                    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); setActiveKey(entry.key); onTogglePin?.(entry); }}
+                    onClick=${(event) => { event.preventDefault(); event.stopPropagation(); setActiveKey(entry.key); if (!busy) onTogglePin?.(entry); }}
                 >${entry.pinned ? '★' : '☆'}</span>
                 <span class="compose-model-catalogue-option-content">
                     <span class="compose-model-catalogue-option-primary">
@@ -167,19 +181,19 @@ export function ClassicModelPicker({
                         aria-autocomplete="list"
                         aria-expanded="true"
                         aria-controls=${resultsId}
-                        aria-activedescendant=${activeKey ? optionId(instanceIdRef.current, activeKey) : undefined}
+                        aria-activedescendant=${!busy && selectableEntries.some(entry => entry.key === activeKey) ? optionId(pickerId, activeKey) : undefined}
                         placeholder="Search models…"
                         value=${query}
                         onInput=${(event) => setQuery(event.currentTarget.value)}
                     />
-                    ${query && html`<button type="button" class="compose-model-catalogue-clear" onClick=${() => setQuery('')} aria-label="Clear model search">×</button>`}
+                    ${query && html`<button type="button" class="compose-model-catalogue-clear" onClick=${() => { setQuery(''); searchRef.current?.focus(); }} aria-label="Clear model search">×</button>`}
                 </div>
                 <div class="compose-model-catalogue-summary" aria-live="polite">
                     <span>${projection.totalMatches} ${projection.totalMatches === 1 ? 'model' : 'models'}</span>
                     ${loading && html`<span>Refreshing…</span>`}
                 </div>
             </div>
-            <div id=${resultsId} class="compose-model-popup-menu compose-model-catalogue-results" role="listbox" aria-label="Models">
+            <div id=${resultsId} class="compose-model-popup-menu compose-model-catalogue-results" role="listbox" tabindex="-1" aria-label="Models" aria-busy=${busy ? 'true' : 'false'}>
                 ${projection.sections.map((section) => html`
                     <section class=${`compose-model-catalogue-section ${`compose-model-catalogue-section--${section.key}`}`} key=${section.key} role="presentation">
                         <div class="compose-model-catalogue-section-heading" role="presentation">
@@ -205,13 +219,13 @@ export function ClassicModelPicker({
             </div>
             <div class="compose-model-catalogue-footer">
                 <div class="compose-model-catalogue-footer-start">
-                    ${thinkingLevels.length > 0 && html`
+                    ${(thinkingLevels.length > 0 || showThinking) && html`
                         <label class="compose-model-catalogue-thinking">
                             <span>Thinking</span>
                             <select
                                 aria-label="Thinking level"
                                 value=${thinkingLevel || thinkingLevels[0]?.id || ''}
-                                disabled=${switching || typeof onSelectThinking !== 'function'}
+                                disabled=${busy || !thinkingLevels.length || typeof onSelectThinking !== 'function'}
                                 onChange=${(event) => onSelectThinking?.(event.currentTarget.value)}
                             >
                                 ${thinkingLevels.map((level) => html`<option key=${level.id} value=${level.id}>${level.label}</option>`)}

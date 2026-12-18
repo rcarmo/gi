@@ -20,8 +20,9 @@ export const SETTINGS_TAB_OPENING_EVENT = 'gi:settings-tab-opening';
 export function SettingsTabBridge({ openEditor }: { openEditor: (path: string, options?: { label?: string }) => void }) {
   useEffect(() => {
     const open = (section: string | null) => {
-      window.dispatchEvent(new Event(SETTINGS_TAB_OPENING_EVENT));
-      if (section) (window as any).__piclawSettingsRequestedSection = section;
+      consumeRequestedSettingsOpenState();
+      (window as any).__piclawSettingsRequestedSection = section;
+      window.dispatchEvent(new CustomEvent(SETTINGS_TAB_OPENING_EVENT, { detail: { section } }));
       openEditor(SETTINGS_TAB_PATH, { label: 'Settings' });
       // After the editor area has rendered, widen it if there is room.
       requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(EDITOR_MIN_WIDTH_EVENT, { detail: { width: SETTINGS_TAB_MIN_WIDTH } })));

@@ -11,10 +11,10 @@ async function fixture(page,request,info){
  const path=resolve(process.env.GI_UX_QUEUE_GATES || `${process.env.GI_TEST_RUN_ROOT}/results/ux-parity/queue-gates`,token);mkdirSync(resolve(path,'..'),{recursive:true});const release=()=>writeFileSync(path,'ok');
  await page.addInitScript(id=>{if(!localStorage.getItem('gi_session_id'))localStorage.setItem('gi_session_id',id);},main.id);
  await page.goto('/');const input=page.getByRole('textbox',{name:inputName,exact:true});await expect(input).toBeVisible();
- await input.fill(`UX queue gate:${token}`);await input.press('Enter');await expect(page.getByRole('button',{name:'Stop response',exact:true})).toBeVisible({timeout:15000});
+ await input.fill(`UX steer gate:${token}`);await input.press('Enter');await expect(page.getByRole('button',{name:'Stop response',exact:true})).toBeVisible({timeout:15000});
  const media=await(await request.post(`/api/sessions/${main.id}/media`,{multipart:{file:file('queued.txt')}})).json();
  const prompt=`queued origin\n\nFiles:\n- folder/\n- queued-file.txt\n\nReferenced messages:\n- message:source-message\n\nAttachments:\n- attachment:${media.media.id} (queued.txt)`;
- const queued=await(await request.post(`/api/sessions/${main.id}/prompt`,{data:{prompt,intent:'queue',model:'test-model',media:[media.ref]}})).json();
+ const queued=await(await request.post(`/api/sessions/${main.id}/prompt`,{data:{prompt,intent:'queue',model:'ux-local/gate',media:[media.ref]}})).json();
  const row=page.getByTestId('queue-item').filter({hasText:'queued origin'});await expect(row).toBeVisible();
  const stored=async()=>page.evaluate(async id=>{
   const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('gi-session-drafts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});

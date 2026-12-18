@@ -1175,7 +1175,15 @@ function GiApp({ ownerAuthenticated = false }: { ownerAuthenticated?: boolean })
                             return returnQueuedDraft({chat,item,drafts,parse:buildReturnedQueuedDraft,remove:removeAgentQueueItem,
                                 isCurrent:()=>selection.isCurrent(scope),
                                 apply:(draft)=>{setFileRefs(draft.fileRefs);setMessageRefs(draft.messageRefs);applyEditor(draft);},
-                            }).then(draft=>{if(selection.isCurrent(scope))setFollowupQueueItems(items=>items.filter(x=>x.id!==item.id));return draft;});
+                            }).then(draft=>{if(selection.isCurrent(scope))setFollowupQueueItems(items=>items.filter(x=>x.id!==item.id));return draft;}, async error => {
+                                if (selection.isCurrent(scope)) {
+                                    try {
+                                        const queue = await getAgentQueueState(chat);
+                                        if (selection.isCurrent(scope)) setFollowupQueueItems(queue.items || []);
+                                    } catch { /* Report the original return failure. */ }
+                                }
+                                throw error;
+                            });
                         },
                         onMediaChange: (media: File[]) => { if(sessionId) drafts.update(sessionId,{media}); },
                         captureSubmission: async (jid: string, draft: any) => {

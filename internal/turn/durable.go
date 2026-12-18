@@ -222,6 +222,15 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 				compactErr = fmt.Errorf("compaction ended with status %s", task.State.Status)
 			}
 		}
+		if id != 0 && ctx.Err() != nil {
+			if r.engine.closing.Load() {
+				return // Leave the native operation to settle or reattach.
+			}
+			abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			abortErr := conversation.Abort(abortCtx)
+			cancel()
+			compactErr = errors.Join(context.Canceled, abortErr)
+		}
 		outcome := "completed"
 		if compactErr != nil {
 			outcome = "failed"

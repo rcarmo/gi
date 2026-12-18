@@ -5,6 +5,11 @@ import { BodyPortal } from './components/body-portal.js';
 import { getGiSettingsSnapshot, getGiIdentity, saveGiIdentity, getGeneralSettings, saveGeneralSettings } from './api.js';
 import { NumberStepper } from './gi-number-stepper.js';
 import { LazySettingsPane } from './gi-settings-lazy.js';
+import { peekRequestedSettingsSection } from './components/settings-dialog-events.js';
+import { SETTINGS_TAB_OPENING_EVENT } from './components/settings-tab-bridge.js';
+
+const sections = ['general', 'models', 'appearance', 'keyboard', 'compaction', 'providers', 'keychain', 'environment', 'authentication'];
+const validSection = (section: string | null) => section && sections.includes(section) ? section : 'general';
 
 let generalCache: any = null;
 // Sections with a header filter (Piclaw's searchable sections).
@@ -135,7 +140,13 @@ function General() {
 }
 
 export function GiSettingsTabContent({ chatJid, initialSection = 'general', onClose, onDismissed, onMutationStart, onMutationEnd, onApplied, variant = 'dialog' }) {
-    const [section, setSection] = useState(initialSection);
+    const [section, setSection] = useState(() => validSection(variant === 'tab' ? peekRequestedSettingsSection() : initialSection));
+    useEffect(() => {
+        if (variant !== 'tab') return;
+        const select = (event: Event) => setSection(validSection((event as CustomEvent).detail?.section));
+        window.addEventListener(SETTINGS_TAB_OPENING_EVENT, select);
+        return () => window.removeEventListener(SETTINGS_TAB_OPENING_EVENT, select);
+    }, [variant]);
     const dialog = useRef<HTMLDivElement>(null);
     const filterRef = useRef<HTMLInputElement>(null);
     const [filter, setFilter] = useState('');
@@ -233,7 +244,7 @@ export function GiSettingsTabContent({ chatJid, initialSection = 'general', onCl
                 ${section in FILTERS && html`<input ref=${filterRef} type="search" class="settings-header-filter" aria-label=${FILTERS[section].label} placeholder=${FILTERS[section].placeholder} value=${filter} disabled=${busyScope === searchScope} onInput=${e => setFilter(e.target.value)} />`}
                 ${variant !== 'tab' && html`<button class="settings-dialog-close" aria-label="Close settings" onClick=${onClose}>✕</button>`}</header>
             <div class="settings-dialog-body"><nav class="settings-nav" aria-label="Settings sections">
-                ${['general', 'models', 'appearance', 'keyboard', 'compaction', 'providers', 'keychain', 'environment', 'authentication'].map(id => html`<button class=${`settings-nav-item ${section === id ? 'active' : ''}`} aria-current=${section === id ? 'page' : undefined} onClick=${() => setSection(id)}>${{ general: 'General', models: 'Models', appearance: 'Appearance', keyboard: 'Keyboard', compaction: 'Compaction', providers: 'Providers', keychain: 'Keychain', environment: 'Environment', authentication: 'Authentication' }[id]}</button>`)}
+                ${sections.map(id => html`<button class=${`settings-nav-item ${section === id ? 'active' : ''}`} aria-current=${section === id ? 'page' : undefined} onClick=${() => setSection(id)}>${{ general: 'General', models: 'Models', appearance: 'Appearance', keyboard: 'Keyboard', compaction: 'Compaction', providers: 'Providers', keychain: 'Keychain', environment: 'Environment', authentication: 'Authentication' }[id]}</button>`)}
             </nav><main class="settings-content">
                 ${section === 'general' ? html`<${General} />` : html`<${LazySettingsPane} key=${section} section=${section} chatJid=${chatJid} filter=${filter} onMutationStart=${() => { setBusyScope(searchScope); return onMutationStart(); }} onMutationEnd=${token => { setBusyScope(previous => previous === searchScope ? null : previous); onMutationEnd(token); }} onApplied=${onApplied} />`}
             </main></div>

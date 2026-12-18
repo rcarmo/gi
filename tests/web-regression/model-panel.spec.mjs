@@ -15,8 +15,8 @@ test('Native model panel search, metadata, clear and Models-settings handoff pre
   await panel.getByRole('button',{name:'Clear model search',exact:true}).click();await expect(search).toBeFocused();await expect(panel.getByRole('listbox',{name:'Models',exact:true}).getByRole('option').first()).toBeVisible();
   await search.fill(before.current);await expect(panel.getByRole('listbox',{name:'Models',exact:true}).getByRole('option')).toHaveCount(1);await expect(panel.getByRole('listbox',{name:'Models',exact:true}).getByRole('option')).toContainText(before.current);
   await panel.getByRole('button',{name:'Open Models settings',exact:true}).click();await expect(panel).toHaveCount(0);
-  const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();await expect(dialog.locator('.settings-nav-item.active')).toHaveText('Models');await expect(dialog.getByRole('searchbox',{name:'Filter models',exact:true})).toBeVisible();
-  await page.keyboard.press('Escape');await expect(dialog).toBeHidden();await expect(trigger).toBeFocused();await expect(input).toHaveValue('Panel handoff draft Ω');
+  const dialog=page.getByRole('region',{name:'Settings',exact:true});await expect(dialog).toBeVisible();await expect(dialog.locator('.settings-nav-item.active')).toHaveText('Models');await expect(dialog.getByRole('searchbox',{name:'Filter models',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(dialog).toBeHidden();await expect(input).toBeFocused();await expect(input).toHaveValue('Panel handoff draft Ω');
   await trigger.click();await expect(search).toBeFocused();await expect(panel.locator('.compose-model-catalogue-summary')).not.toContainText('Refreshing');
   await expect(search).toHaveAttribute('aria-activedescendant', /.+/);
   const initial=await search.getAttribute('aria-activedescendant');expect(initial).not.toBeNull();
@@ -25,14 +25,14 @@ test('Native model panel search, metadata, clear and Models-settings handoff pre
  }finally{await env.close();}
 });
 
-test('Invalid Settings section requests use General and model panel dismissal stays modal-owned',async({page},info)=>{
+test('Invalid Settings section requests use General and workbench tabs retain the composer draft',async({page},info)=>{
  const env=await journeyEnvironment(info);
  try{
   await page.goto(env.origin);const input=page.locator('.compose-box textarea');await expect(input).toBeFocused();await input.fill('Settings fallback draft');
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('piclaw:open-settings',{detail:{section:'not-a-pane',opener:{}}})));
-  const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();await expect(dialog.locator('.settings-nav-item.active')).toHaveText('General');await page.keyboard.press('Escape');await expect(input).toBeFocused();
+  const dialog=page.getByRole('region',{name:'Settings',exact:true});await expect(dialog).toBeVisible();await expect(dialog.locator('.settings-nav-item.active')).toHaveText('General');await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toBeFocused();
   await page.getByRole('button',{name:'Open model picker',exact:true}).click();await page.keyboard.press('Control+,');await expect(dialog).toBeVisible();await expect(dialog.locator('.settings-nav-item.active')).toHaveText('General');
-  await page.keyboard.press('Escape');await expect(dialog).toBeHidden();await expect(page.locator('.compose-model-catalogue')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('.compose-model-catalogue')).toBeHidden();await expect(input).toHaveValue('Settings fallback draft');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(dialog).toBeHidden();await page.getByRole('button',{name:'Open model picker',exact:true}).click();await expect(page.locator('.compose-model-catalogue')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('.compose-model-catalogue')).toBeHidden();await expect(input).toHaveValue('Settings fallback draft');
  }finally{await env.close();}
 });
 
@@ -122,11 +122,11 @@ for(const owner of ['composer','Settings'])test(`Accepted model response does no
   const gate=new Promise(resolve=>{release=resolve;});let pending=false;
   await page.route('**/api/sessions/*/prompt',async route=>{if(route.request().method()==='POST'){pending=true;await gate;return route.fulfill({status:200,json:{ui_only:true,command:{status:'success',message:'Model retained'}}});}await route.continue();});
   await list.getByRole('option',{selected:true}).click();await expect.poll(()=>pending).toBe(true);
-  if(owner==='Settings'){await page.keyboard.press('Control+,');await expect(page.getByRole('dialog')).toBeVisible();}
+  if(owner==='Settings'){await page.keyboard.press('Control+,');await expect(page.getByRole('region',{name:'Settings',exact:true})).toBeVisible();}
   else await input.focus();
   const focused=await page.evaluateHandle(()=>document.activeElement);release();await expect(list).toHaveCount(0);
   await expect.poll(()=>focused.evaluate(element=>document.activeElement===element)).toBe(true);
-  if(owner==='Settings'){await expect(page.getByRole('dialog')).toBeVisible();await page.keyboard.press('Escape');}
+  if(owner==='Settings'){await expect(page.getByRole('region',{name:'Settings',exact:true})).toBeVisible();await page.getByRole('button',{name:'Close Settings',exact:true}).click();}
   else await expect(input).toBeFocused();
   await expect(input).toHaveValue('Keep response focus');
  }finally{release?.();await env.close();}

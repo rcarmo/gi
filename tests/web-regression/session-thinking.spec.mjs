@@ -6,8 +6,8 @@ async function setup(page,info){
  const id=await page.evaluate(()=>localStorage.getItem('gi_session_id'));
  const read=async path=>(await(await page.request.get(env.origin+path)).json());
  const model=()=>read(`/api/sessions/${id}/model`);
- const open=async()=>{await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Models',exact:true}).click();await expect(page.getByRole('button',{name:'Refresh models',exact:true})).toBeEnabled()};
- const close=async()=>{await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(input).toBeFocused();};
+ const open=async()=>{await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings…',exact:true}).click();await page.getByRole('region',{name:'Settings',exact:true}).getByRole('button',{name:'Models',exact:true}).click();await expect(page.getByRole('button',{name:'Refresh models',exact:true})).toBeEnabled()};
+ const close=async()=>{await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(input).toBeFocused();};
  return{...env,input,id,read,model,open,closeSettings:close};
 }
 

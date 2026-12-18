@@ -404,7 +404,7 @@ function ContextPie({ usage, onCompact, compactionLabel = '', compactionTitle = 
                     stroke-linecap="round"
                     transform="rotate(-90 12 12)" />
             </svg>
-            ${activeCompactionLabel && html`<span class="compose-context-pie-timer">${activeCompactionLabel}</span>`}
+            ${activeCompactionLabel && html`<span class="compose-context-pie-timer gi-compaction-elapsed">${activeCompactionLabel}</span>`}
         </button>
     `;
 }
@@ -1131,6 +1131,8 @@ export function QueuedFollowupStack({
 // Stable default for the mention effect; a fresh [] on each render feeds it again.
 const EMPTY_CHAT_AGENTS = Object.freeze([]);
 
+let composeModelPickerSequence = 0;
+
 export function ComposeBox({
     onPost,
     onFocus,
@@ -1263,11 +1265,13 @@ export function ComposeBox({
     const dynamicCommandsRef = useRef(null);
     const dynamicCommandsChatJidRef = useRef<string | null>(null);
     const [dynamicCommandsRev, setDynamicCommandsRev] = useState(0);
+    const [commandCatalogueFailed, setCommandCatalogueFailed] = useState(false);
     const [mentionMatches, setMentionMatches] = useState([]);
     const [mentionIndex, setMentionIndex] = useState(0);
     const [showMention, setShowMention] = useState(false);
     const [switchingModel, setSwitchingModel] = useState(false);
     const [showModelPopup, setShowModelPopup] = useState(false);
+    const [modelListboxId] = useState(() => `gi-model-listbox-${++composeModelPickerSequence}`);
     const [showSessionPopup, setShowSessionPopup] = useState(false);
     const [sessionPopupQuery, setSessionPopupQuery] = useState('');
     const [localPinnedSessionChatJids, setPinnedSessionChatJids] = useState(() => readSessionPickerPreferences(sessionPreferenceRuntime).pinnedChatJids);
@@ -1458,6 +1462,7 @@ export function ComposeBox({
     useLayoutEffect(() => {
         dynamicCommandsRef.current = null;
         dynamicCommandsChatJidRef.current = null;
+        setCommandCatalogueFailed(false);
         setShowSlash(false);
         setSlashMatches([]);
     }, [currentChatJid, allowCommands]);
@@ -1473,7 +1478,11 @@ export function ComposeBox({
             Promise.resolve(fetchCommands(chatJid))
                 .then(data => {
                     if (cancelled || currentChatJidRef.current !== chatJid) return;
-                    dynamicCommandsRef.current = (Array.isArray(data?.commands) ? data.commands : []).map(c => ({
+                    if (!Array.isArray(data?.commands) || data.commands.some(c => typeof c?.name !== 'string')) {
+                        throw new Error('Invalid command catalogue');
+                    }
+                    setCommandCatalogueFailed(false);
+                    dynamicCommandsRef.current = data.commands.map(c => ({
                         name: c.name,
                         description: c.description || '',
                     }));
@@ -1481,7 +1490,13 @@ export function ComposeBox({
                     setDynamicCommandsRev((value) => value + 1);
                 })
                 .catch((e) => {
-                    // keep hardcoded fallback — dynamic commands are optional
+                    if (cancelled || currentChatJidRef.current !== chatJid) return;
+                    if (composeServices.fetchCommands) {
+                        dynamicCommandsRef.current = [];
+                        setCommandCatalogueFailed(true);
+                        setShowSlash(false);
+                        setSlashMatches([]);
+                    }
                     console.debug("[compose] failed to fetch dynamic commands", e);
                 });
         };
@@ -1728,7 +1743,7 @@ export function ComposeBox({
     const updateSlashAutocomplete = (value) => {
         // Only trigger when the entire input is a slash command (starts with /)
         // and contains no newlines (single-line command)
-        if (!value.startsWith('/') || value.includes('\n')) {
+        if (searchMode || document.activeElement?.closest('.settings-dialog') || !value.startsWith('/') || value.includes('\n')) {
             setShowSlash(false);
             setSlashMatches([]);
             return;
@@ -1739,7 +1754,7 @@ export function ComposeBox({
             setSlashMatches([]);
             return;
         }
-        const commandList = dynamicCommandsRef.current || SLASH_COMMANDS;
+        const commandList = dynamicCommandsRef.current || (composeServices.fetchCommands ? [] : SLASH_COMMANDS);
         const matches = commandList.filter(cmd =>
             cmd.name.startsWith(prefix) || cmd.name.replace(/-/g, '').startsWith(prefix.replace(/-/g, ''))
         );
@@ -2410,9 +2425,7 @@ export function ComposeBox({
             return true;
         } catch (error) {
             if (generation === modelCommandGenerationRef.current && targetChatJid === currentChatJidRef.current) {
-                setShowModelPopup(false);
                 setSubmitError(`Failed to switch model: ${error.message}`);
-                requestAnimationFrame(() => modelHintRef.current?.focus());
             }
             return false;
         } finally {
@@ -2461,6 +2474,7 @@ export function ComposeBox({
     };
 
     const handleSelectModel = async (modelOption) => {
+        const picker = modelPopupRef.current;
         const modelLabel = typeof modelOption === 'string'
             ? modelOption
             : (typeof modelOption?.key === 'string'
@@ -2469,8 +2483,11 @@ export function ComposeBox({
         if (!modelLabel || switchingModel) return;
         const ok = await runModelCommand(`/model ${modelLabel}`, modelLabel);
         if (ok) {
+            const restoreFocus = picker?.contains(document.activeElement);
             setShowModelPopup(false);
-            requestAnimationFrame(() => modelHintRef.current?.focus?.());
+            if (restoreFocus) requestAnimationFrame(() => {
+                if (document.activeElement === document.body) modelHintRef.current?.focus?.();
+            });
         }
     };
 
@@ -2510,7 +2527,7 @@ export function ComposeBox({
 
     const closeModelPopup = useCallback(() => {
         setShowModelPopup(false);
-        requestAnimationFrame(() => modelHintRef.current?.focus?.());
+        requestAnimationFrame(() => { if (document.activeElement === document.body) modelHintRef.current?.focus?.(); });
     }, []);
 
     const openModelPopup = useCallback(() => {
@@ -2518,6 +2535,7 @@ export function ComposeBox({
         popupTypeaheadRef.current = { value: '', updatedAt: 0 };
         setShowSessionPopup(false);
         setModelOptions(normaliseComposeModelCatalogue(agentModelsPayloadRef.current, modelPreferenceRuntime));
+        setLoadingModels(true);
         setShowModelPopup(true);
         return true;
     }, [allowModelPicker, searchMode, switchingModel, modelPreferenceRuntime]);
@@ -2676,7 +2694,7 @@ export function ComposeBox({
                     });
                     if (submissionChatJid === currentChatJidRef.current) {
                         const latest = textareaRef.current?.value ?? currentContent;
-                        const next = latest.trim() === baseContent ? '' : latest;
+                        const next = latest.trim() === baseContent || latest === submitOptions.replacedDraft ? '' : latest;
                         if (textareaRef.current) textareaRef.current.value = next;
                         setContent(next);
                         onContentChange?.(next);
@@ -2800,14 +2818,36 @@ export function ComposeBox({
         return onInjectQueuedFollowup?.(queuedItem);
     };
 
+    const pendingQueueReturns = useRef(new Set());
+    const returnQueuedFollowup = composeServices.returnQueuedFollowup;
     const handleReturnQueuedFollowup = useCallback((queuedItem) => {
         const chat = currentChatJid, textarea = textareaRef.current;
+        const isCurrent = () => textarea?.isConnected && currentChatJidRef.current === chat && textareaRef.current === textarea;
+        if (typeof returnQueuedFollowup === 'function') {
+            if (!queuedItem?.id || pendingQueueReturns.current.has(queuedItem.id)) return;
+            const id = queuedItem.id;
+            pendingQueueReturns.current.add(id);
+            setSubmitError(null);
+            setSubmitNotice(null);
+            return Promise.resolve().then(() => returnQueuedFollowup(chat, queuedItem, (replacement: Draft) => {
+                if (!isCurrent()) return;
+                textarea.value = replacement.text;
+                setContent(replacement.text);
+                setMediaFiles(replacement.media);
+                onSetFolderRefs?.([]);
+                resizeTextarea(textarea);
+                textarea.focus({ preventScroll: true });
+                textarea.setSelectionRange(replacement.text.length, replacement.text.length);
+            })).catch(error => {
+                if (isCurrent()) setSubmitError(`Queue action failed: ${error.message}`);
+            }).finally(() => pendingQueueReturns.current.delete(id));
+        }
         const draft = textarea?.value ?? content;
         const files = fileRefsRef.current, folders = folderRefsRef.current, messages = messageRefsRef.current, media = mediaFilesRef.current;
         return returnQueuedFollowupToEditor({
             queuedItem,
             onRemoveQueuedFollowup,
-            isCurrent: () => currentChatJidRef.current === chat && textareaRef.current === textarea,
+            isCurrent,
             canRestoreDraft: () => (textareaRef.current?.value ?? content) === draft
                 && fileRefsRef.current === files && folderRefsRef.current === folders && messageRefsRef.current === messages
                 && mediaFilesRef.current === media,
@@ -2821,7 +2861,7 @@ export function ComposeBox({
             textareaRef,
             resizeTextarea,
         });
-    }, [currentChatJid, content, onRemoveQueuedFollowup, onSetFileRefs, onSetFolderRefs, onSetMessageRefs, resizeTextarea]);
+    }, [currentChatJid, content, onRemoveQueuedFollowup, returnQueuedFollowup, onSetFileRefs, onSetFolderRefs, onSetMessageRefs, resizeTextarea]);
 
     const handlePopupKeyboardEvent = useCallback((e) => {
         if (searchMode || (!showModelPopup && !showSessionPopup) || e?.isComposing) return false;
@@ -2840,7 +2880,7 @@ export function ComposeBox({
             if (showSessionPopup) {
                 setShowSessionPopup(false);
                 setSessionPopupQuery('');
-                requestAnimationFrame(() => sessionTriggerRef.current?.querySelector?.('button')?.focus?.());
+                requestAnimationFrame(() => { if (document.activeElement === document.body) sessionTriggerRef.current?.querySelector?.('button')?.focus?.(); });
             }
             return true;
         }
@@ -2896,7 +2936,8 @@ export function ComposeBox({
     ]);
 
     const handleKeyDown = (e) => {
-        if (e.isComposing || e.defaultPrevented) return;
+        if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+        if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !searchMode) {
             const steerShortcut = isComposeSteerShortcut(e);
             e.preventDefault();
@@ -2993,7 +3034,7 @@ export function ComposeBox({
                         setSlashMatches([]);
                         // If the user hits Enter with only a command fragment, accept
                         // the match and submit in one step to avoid double-Enter.
-                        void handleSubmit(cmd.name);
+                        void handleSubmit(cmd.name, null, { replacedDraft: slashValue });
                         return;
                     }
                     // When args are present, allow Enter to fall through to submit.
@@ -3456,10 +3497,13 @@ export function ComposeBox({
             void dictationRef.current?.cancel();
             retireSpeechRecognition();
         };
-        window.addEventListener(SETTINGS_TAB_OPENING_EVENT, retire);
+        const onSettingsOpening = () => {
+            retire(); setShowModelPopup(false); setShowSessionPopup(false); setShowSlash(false); setSlashMatches([]);
+        };
+        window.addEventListener(SETTINGS_TAB_OPENING_EVENT, onSettingsOpening);
         window.addEventListener('pagehide', retire);
         return () => {
-            window.removeEventListener(SETTINGS_TAB_OPENING_EVENT, retire);
+            window.removeEventListener(SETTINGS_TAB_OPENING_EVENT, onSettingsOpening);
             window.removeEventListener('pagehide', retire);
             retireSpeechRecognition(false);
         };
@@ -3508,6 +3552,9 @@ export function ComposeBox({
                                         class="compose-model-hint compose-model-hint-btn"
                                         title=${modelHintTitle}
                                         aria-label=${t('compose.openModelPicker')}
+                                        aria-haspopup="listbox"
+                                        aria-expanded=${showModelPopup ? 'true' : 'false'}
+                                        aria-controls=${showModelPopup ? modelListboxId : undefined}
                                         onClick=${toggleModelPopup}
                                         disabled=${switchingModel}
                                     >
@@ -3752,6 +3799,7 @@ export function ComposeBox({
                             `)}
                         </div>
                     `}
+                    ${commandCatalogueFailed && !searchMode && content.startsWith('/') && html`<span role="status">Command suggestions unavailable.</span>`}
                     ${showSlash && slashMatches.length > 0 && html`
                         <div class="slash-autocomplete" ref=${slashRef}>
                             ${slashMatches.map((cmd, i) => html`
@@ -3770,13 +3818,15 @@ export function ComposeBox({
                     ${showModelPopup && !searchMode && html`
                         <${ClassicModelPicker}
                             anchor=${modelPopupAnchor}
+                            listboxId=${modelListboxId}
+                            showThinking=${supportsThinking}
                             entries=${modelOptions}
                             loading=${loadingModels}
                             switching=${switchingModel}
                             onSelect=${(entry) => { void handleSelectModel(entry); }}
                             onTogglePin=${(entry) => togglePinnedModelKey(entry.key, modelPreferenceRuntime)}
                             onClose=${closeModelPopup}
-                            onCompact=${allowModelCompaction ? () => {
+                            onCompact=${allowModelCompaction && contextUsage && !contextUsage.hostDescription && !contextUsage.hostActive ? () => {
                                 closeModelPopup();
                                 void handleContextCompact();
                             } : undefined}
@@ -3794,7 +3844,7 @@ export function ComposeBox({
                         <div class="compose-model-popup compose-session-popup" data-testid="session-popup" ref=${sessionPopupRef} tabIndex="-1" onKeyDown=${handlePopupKeyboardEvent}>
                             <div class="compose-session-popup-header">
                                 <label class="compose-model-popup-title compose-session-search-heading" for="compose-session-search">Search sessions</label>
-                                <button type="button" class="compose-session-popup-close" aria-label="Close session picker" onClick=${() => { setShowSessionPopup(false); requestAnimationFrame(() => sessionTriggerRef.current?.querySelector?.('button')?.focus?.()); }}>×</button>
+                                <button type="button" class="compose-session-popup-close" aria-label="Close session picker" onClick=${() => { setShowSessionPopup(false); requestAnimationFrame(() => { if (document.activeElement === document.body) sessionTriggerRef.current?.querySelector?.('button')?.focus?.(); }); }}>×</button>
                             </div>
                             <input
                                 id="compose-session-search"
@@ -4216,7 +4266,7 @@ export function ComposeBox({
                                                 void handleSubmit('/abort', 'steer', { clearAfterSubmit: false, includeMedia: false, includeFileRefs: false, includeFolderRefs: false, includeMessageRefs: false, recordHistory: false });
                                             }
                                         }}
-                                        disabled=${abortButtonState.disabled}
+                                        disabled=${abortButtonState.disabled || Boolean(contextUsage?.hostStopPending)}
                                         title=${abortButtonState.title}
                                         aria-label=${abortButtonState.ariaLabel}
                                     >
