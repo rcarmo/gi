@@ -1,3 +1,9 @@
+// A page-owned request was interrupted by navigation. Keep an already
+// persisted send capture intact so the next document can check its receipt.
+export class PageLeavingError extends Error {
+    constructor() { super('Page navigation interrupted send acknowledgement.'); }
+}
+
 // Own fetch lifetime explicitly: old documents must not continue state reads
 // during page replacement. A BFCache restore starts a new request lifetime.
 export function pageRequestLifetime(target: Pick<Window, 'addEventListener'>) {

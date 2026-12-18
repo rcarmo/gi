@@ -28,7 +28,7 @@ export function hostContextUsage(usage: any, fresh: boolean, capability: any, ca
     const presentation = contextPresentation(usage);
     const active = state.notice?.intent_key === 'compaction';
     const detail = [active ? `Compacting context — ${state.elapsed || '0:00'}` : '', state.estimate || '', presentation.title].filter(Boolean).join(' — ');
-    return { ...usage, percent: usage.percent ?? 0,
+    return { ...usage,
         hostLabel: active ? detail : presentation.label,
         hostActive: active, hostElapsed: active ? state.elapsed : null, hostStopPending: !!state.stopPending,
         hostDescription: active ? null : state.pending ? 'Compaction request pending' : canCompact ? null : reason,

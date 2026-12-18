@@ -34,7 +34,7 @@ func TestDurableEngineProjectsSubmittedPrompt(t *testing.T) {
 			fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"fixture_effect\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
 			return
 		}
-		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Durable answer.\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Durable answer.\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":80,\"completion_tokens\":5,\"total_tokens\":85}}\n\ndata: [DONE]\n\n")
 	}))
 	defer srv.Close()
 	id := "gi-durable-fixture-" + filepath.Base(workspace)
@@ -107,6 +107,10 @@ func TestDurableEngineProjectsSubmittedPrompt(t *testing.T) {
 		messages[3].Content != "Durable answer." || requests.Load() != 2 {
 		t.Fatalf("expected a projected call, tool result and final answer, got messages=%+v requests=%d", messages, requests.Load())
 	}
+	measurement, err := s.LatestContextMeasurement(ctx, session.ID)
+	if err != nil || measurement == nil || measurement.Tokens != 80 || measurement.TurnID != result.TurnID || measurement.Iteration != 2 {
+		t.Fatalf("expected the last provider request's input occupancy: %+v, %v", measurement, err)
+	}
 	if approvals.Load() != 1 || effects.Load() != 0 {
 		conv, lookupErr := engine.durable.Session(ctx, session.ID, durable.AgentChange{})
 		if lookupErr == nil {
@@ -142,6 +146,19 @@ func TestDurableEngineProjectsSubmittedPrompt(t *testing.T) {
 	}
 	if len(reopened) != len(messages) || requests.Load() != 2 {
 		t.Fatalf("reattachment repeated work: messages=%+v requests=%d", reopened, requests.Load())
+	}
+	events, err := s.ListTurnEvents(ctx, result.TurnID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	measurements := 0
+	for _, event := range events {
+		if event.Type == "context.measured" {
+			measurements++
+		}
+	}
+	if measurements != 1 {
+		t.Fatalf("expected one context measurement after replay, got %d", measurements)
 	}
 	side, err := engine.RunSidePrompt(ctx, session.ID, "Side question", "", nil)
 	if err != nil || side.Status != "success" || side.Result != "Durable answer." {
@@ -495,7 +512,19 @@ func TestDurableShellExecutionPersistsContextWithoutATurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(history.Messages) != 1 || len(messages) != 2 || messages[1].Payload["exclude_from_context"] != true {
+	// The view can assign the same millisecond to two writes and break ties
+	// by ID. Identify the two commands rather than assuming insertion order.
+	type shellRow struct {
+		output   string
+		excluded any
+	}
+	rows := map[string]shellRow{}
+	for _, message := range messages {
+		command, _ := message.Payload["command"].(string)
+		rows[command] = shellRow{message.Content, message.Payload["exclude_from_context"]}
+	}
+	if len(history.Messages) != 1 || len(messages) != 2 ||
+		rows["printf hello"] != (shellRow{"hello", false}) || rows["printf hidden"] != (shellRow{"hidden", true}) {
 		t.Fatalf("!! changed context or was not retained in view: history=%+v messages=%+v", history.Messages, messages)
 	}
 }

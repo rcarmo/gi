@@ -19,7 +19,13 @@ async function ceremony(page,operation,authenticator,name){
  },{operation,options:start.body.options});
  return {start,credential,finish:()=>post(page,`/${operation}/finish`,{ceremony_id:start.body.ceremony_id,credential})};
 }
-async function authenticator(page){const cdp=await page.context().newCDPSession(page);await cdp.send('WebAuthn.enable');const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'usb',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});return {cdp,id:authenticatorId};}
+async function authenticator(page){const cdp=await page.context().newCDPSession(page);await cdp.send('WebAuthn.enable');const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'usb',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});return {cdp,id:authenticatorId,async detach(){
+ try{await cdp.detach();}catch(error){
+  // Playwright closes a timed-out or explicitly disposed page first. Do
+  // not replace the original assertion with an error from CDP cleanup.
+  if(!page.isClosed()&&!/No session with given id|Target page, context or browser has been closed/.test(error.message))throw error;
+ }
+}};}
 async function list(page){return page.evaluate(async()=>{const r=await fetch('/api/auth/passkeys');return {status:r.status,body:await r.json()};});}
 async function loginTOTP(page,env){await page.goto(env.origin);await page.getByRole('textbox',{name:'Authentication code',exact:true}).fill(totp(env.secret));await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.compose-box textarea')).toBeVisible();}
 
@@ -66,7 +72,7 @@ test('native WebAuthn keeps two independent keys across restart and permits pass
   const remaining=await ceremony(page,'login',auth);expect((await remaining.finish()).status).toBe(200);
   // Recent passkey proof (no TOTP) authorises a third distinct key.
   await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});const third=await ceremony(page,'register',auth,'Third');expect((await third.finish()).status).toBe(200);expect((await list(page)).body.passkeys).toHaveLength(2);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('native WebAuthn rejects cross-session/revoked registration and consumes invalid proof',async({page,browser},info)=>{
@@ -82,7 +88,7 @@ test('native WebAuthn rejects cross-session/revoked registration and consumes in
   const revoked=await ceremony(page,'register',auth,'Revoked');const state=JSON.parse(readFileSync(env.authPath,'utf8'));state.sessions=[];writeFileSync(env.authPath,JSON.stringify(state));
   expect((await revoked.finish()).status).toBe(401);
   const saved=JSON.parse(readFileSync(env.authPath,'utf8'));expect(saved.passkeys).toHaveLength(1);expect(saved.passkeys[0].name).toBe('Laptop');
- }finally{await otherContext.close();await auth.cdp.detach();await env.close();}
+ }finally{await otherContext.close();await auth.detach();await env.close();}
 });
 
 test('native WebAuthn enforces expiry origin RP and recent passkey proof with deliberate cancellation',async({page},info)=>{
@@ -130,7 +136,7 @@ test('native WebAuthn enforces expiry origin RP and recent passkey proof with de
    expect((await reg.finish()).status).toBe(400);expect((await list(page)).body.passkeys).toHaveLength(1);
    await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});
   }
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('native duplicate registration does not replace keys and lost finish response reconciles once',async({page},info)=>{
@@ -151,11 +157,11 @@ test('native duplicate registration does not replace keys and lost finish respon
   await expect(uncertain.finish()).rejects.toThrow();await page.unrouteAll({behavior:'wait'});
   expect((await list(page)).body.passkeys.map(k=>k.name)).toEqual(['Laptop','Uncertain']);
   expect((await uncertain.finish()).status).toBe(400);expect((await list(page)).body.passkeys).toHaveLength(2);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 async function openAuthentication(page){
- await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
+ await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings…',exact:true}).click();
  await page.getByRole('button',{name:'Authentication',exact:true}).click();await expect(page.getByRole('heading',{name:'Passkeys',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Refresh passkeys',exact:true})).toBeEnabled();
 }
@@ -178,12 +184,12 @@ test('Settings enrolls two passkeys and fresh login accepts each after restart w
   const backup=(await auth.cdp.send('WebAuthn.getCredentials',{authenticatorId:auth.id})).credentials[0];
   expect(JSON.parse(readFileSync(env.authPath,'utf8')).passkeys[0]).toEqual(original);
   expect(await page.locator('.settings-dialog').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await env.restart();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await env.restart();
   for(const key of [laptop,backup]){
    await context.clearCookies();await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});await auth.cdp.send('WebAuthn.addCredential',{authenticatorId:auth.id,credential:key});
    await page.reload();await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();
    await expect(page.locator('.compose-box textarea')).toHaveValue('Passkey settings preserve draft Ω');await expect(page.locator('.compose-file-pill[title="keep.txt"]')).toBeVisible();
-   await openAuthentication(page);await expect(page.locator('.gi-passkey-row')).toHaveCount(2);await page.getByRole('button',{name:'Close settings',exact:true}).click();
+   await openAuthentication(page);await expect(page.locator('.gi-passkey-row')).toHaveCount(2);await page.getByRole('button',{name:'Close Settings',exact:true}).click();
   }
   await openAuthentication(page);
   await page.getByRole('button',{name:'Rename Laptop',exact:true}).click();await page.getByRole('textbox',{name:'Rename passkey',exact:true}).fill('Laptop Ω');await page.getByRole('button',{name:'Save passkey name',exact:true}).click();
@@ -197,7 +203,7 @@ test('Settings enrolls two passkeys and fresh login accepts each after restart w
   await page.getByRole('button',{name:'Verify with passkey',exact:true}).click();await expect(page.getByText('Authentication verified.',{exact:true})).toBeVisible();
   await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});await addFromSettings(page,'Third key');await expect(page.locator('.gi-passkey-row')).toHaveCount(2);
   await page.screenshot({path:info.outputPath('passkey-settings.png')});
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Passkey settings preserve draft Ω');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Passkey settings preserve draft Ω');
   await context.clearCookies();await page.reload();await expect(page.getByRole('textbox',{name:'Authentication code',exact:true})).toHaveCount(0);
   await auth.cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId:auth.id,enabled:false});
   // Cancel the actual credential prompt, not an in-flight native start write.
@@ -206,7 +212,7 @@ test('Settings enrolls two passkeys and fresh login accepts each after restart w
   await page.evaluate(()=>{window.__loginGetStarted=false;const get=navigator.credentials.get.bind(navigator.credentials);navigator.credentials.get=options=>{window.__loginGetStarted=true;return get(options)};});
   await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.getByRole('button',{name:'Cancel passkey prompt',exact:true})).toBeVisible();await expect.poll(()=>page.evaluate(()=>window.__loginGetStarted)).toBe(true);await page.getByRole('button',{name:'Cancel passkey prompt',exact:true}).click();await expect(page.getByRole('alert')).toContainText('cancelled');await expect(page.getByRole('button',{name:'Sign in with passkey',exact:true})).toBeFocused();
   await auth.cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId:auth.id,enabled:true});await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Passkey settings preserve draft Ω');
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Settings owns cancellation, reauth and failed or uncertain writes without replacing confirmed rows',async({page},info)=>{
@@ -224,7 +230,7 @@ test('Settings owns cancellation, reauth and failed or uncertain writes without 
   // Native prompts may blur the page. This synthetic notification tests only
   // app blur ownership; physical OS prompt focus remains manual evidence.
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await expect(page.getByRole('button',{name:'Cancel pending operation',exact:true})).toBeVisible();expect(finishes).toBe(0);
-  await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'Settings',exact:true})).toBeVisible();await expect(page.getByRole('alert')).toContainText('cancelled');expect(finishes).toBe(0);expect(starts).toBe(1);
+  await page.keyboard.press('Escape');await expect(page.getByRole('region',{name:'Settings',exact:true})).toBeVisible();await expect(page.getByRole('alert')).toContainText('cancelled');expect(finishes).toBe(0);expect(starts).toBe(1);
   await page.getByRole('button',{name:'Refresh passkeys',exact:true}).click();await expect(page.getByRole('button',{name:'Add passkey',exact:true})).toBeEnabled();
   await auth.cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId:auth.id,enabled:true});await page.getByRole('textbox',{name:'New passkey name',exact:true}).fill('After cancellation');await page.getByRole('button',{name:'Add passkey',exact:true}).click();await expect(page.locator('.gi-passkey-row')).toHaveCount(2);expect(starts).toBe(2);
   await page.getByRole('button',{name:'Rename Laptop',exact:true}).click();await page.getByRole('textbox',{name:'Rename passkey',exact:true}).fill('Bad network rename');
@@ -238,7 +244,7 @@ test('Settings owns cancellation, reauth and failed or uncertain writes without 
   await page.getByRole('textbox',{name:'New passkey name',exact:true}).fill('Uncertain');await page.getByRole('button',{name:'Add passkey',exact:true}).click();await expect(page.getByRole('alert')).toContainText('could not be confirmed');await expect(page.getByRole('alert')).toContainText('local credential may remain');const count=finishes;await page.waitForTimeout(200);expect(finishes).toBe(count);
   await page.unroute('**/api/auth/passkeys/register/finish');await page.getByRole('button',{name:'Refresh passkeys',exact:true}).click();await expect(page.locator('.gi-passkey-row')).toHaveCount(3);expect(finishes).toBe(count);
   expect(JSON.parse(readFileSync(env.authPath,'utf8')).passkeys[0]).toEqual(first);expect(errors).toEqual([]);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Settings explains rejected local credentials and closing pending ceremony cannot update another pane',async({page},info)=>{
@@ -255,7 +261,7 @@ test('Settings explains rejected local credentials and closing pending ceremony 
   await auth.cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId:auth.id,enabled:true});await page.waitForTimeout(150);expect(JSON.parse(readFileSync(env.authPath,'utf8')).passkeys||[]).toHaveLength(0);
   await page.getByRole('button',{name:'Authentication',exact:true}).click();await expect(page.getByText('No passkeys registered.',{exact:true})).toBeVisible();await expect(page.getByRole('alert')).toHaveCount(0);
   await addFromSettings(page,'Fresh attempt');await expect(page.locator('.gi-passkey-row')).toHaveCount(1);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 // Bounded evidence for additive 006/007/009/026, not full frozen mappings:
@@ -279,7 +285,7 @@ test('Settings renames one of two unnamed credentials without changing material 
   await page.reload();await expect(page.locator('.compose-box textarea')).toBeVisible();await openAuthentication(page);
   await expect(credentialRow(page,keys[0].id).locator('strong')).toHaveText('Tablet');await expect(credentialRow(page,keys[1].id).locator('strong')).toHaveText('Unnamed passkey');
   await expect(page.locator('.gi-passkey-row')).toHaveCount(2);expect(savedAuth(env).passkeys).toEqual([{...before[0],name:'Tablet'},before[1]]);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 for(const example of [
@@ -310,7 +316,7 @@ for(const example of [
   const login=page.waitForResponse(r=>r.url().endsWith('/api/auth/passkeys/login/finish')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();expect((await login).status()).toBe(200);await expect(page.locator('.compose-box textarea')).toBeVisible();
   await openAuthentication(page);await expect(credentialRow(page,id).locator('strong')).toHaveText(expectedName);await expect(page.locator('.gi-passkey-row')).toHaveCount(1);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Settings removal cancellation sends no request and restores the exact identified control',async({page},info)=>{
@@ -332,7 +338,7 @@ test('Settings removal cancellation sends no request and restores the exact iden
   // removal, so a broken URL matcher cannot make cancellation pass vacuously.
   await remove.click();await page.getByRole('button',{name:'Confirm removal',exact:true}).click();await expect(page.getByText('Passkey removed. Existing login sessions are not signed out.',{exact:true})).toBeVisible();
   expect(writes).toEqual([{id:keys[0].id}]);expect(savedAuth(env).passkeys).toEqual([before[1]]);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Settings proof in one browser leaves another stale for add rename and remove',async({page,browser},info)=>{
@@ -366,7 +372,7 @@ test('Settings proof in one browser leaves another stale for add rename and remo
   for(const action of ['Add passkey','Rename Verified laptop','Remove Verified laptop'])await expect(other.getByRole('button',{name:action,exact:true})).toBeEnabled();
   await other.getByRole('button',{name:'Rename Verified laptop',exact:true}).click();await other.getByRole('textbox',{name:'Rename passkey',exact:true}).fill('Own proof laptop');await other.getByRole('button',{name:'Save passkey name',exact:true}).click();await expect(other.getByText('Name saved.',{exact:true})).toBeVisible();
   expect(savedAuth(env).passkeys).toEqual([{...before.passkeys[0],name:'Own proof laptop'}]);
- }finally{await otherContext.close();await auth.cdp.detach();await env.close();}
+ }finally{await otherContext.close();await auth.detach();await env.close();}
 });
 
 for(const operation of ['list','rename','remove'])for(const fault of ['server','network'])test(`Settings ${operation} ${fault} failure retains confirmed state until explicit native retry`,async({page},info)=>{
@@ -405,7 +411,7 @@ for(const operation of ['list','rename','remove'])for(const fault of ['server','
    expect(attempts).toBe(2);expect(savedAuth(env).passkeys||[]).toEqual([]);
   }
   expect(savedAuth(env).sessions).toEqual(before.sessions);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 for(const operation of ['add','rename','remove'])test(`Settings cancelled reauthentication cannot authorise ${operation} before fresh proof`,async({page},info)=>{
@@ -434,7 +440,7 @@ for(const operation of ['add','rename','remove'])test(`Settings cancelled reauth
    const response=page.waitForResponse(r=>r.url().endsWith('/api/auth/passkeys/reauth/start')&&r.request().method()==='POST');await page.getByRole('button',{name:'Verify with passkey',exact:true}).click();const started=await response;expect(started.status()).toBe(200);ceremonies.push((await started.json()).ceremony_id);
    await expect.poll(()=>page.evaluate(()=>window.__reauthGets)).toBe(index+1);await expect(page.getByRole('button',{name:'Cancel pending operation',exact:true})).toBeVisible();
    if(cancel==='button')await page.getByRole('button',{name:'Cancel pending operation',exact:true}).click();else await page.keyboard.press('Escape');
-   await expect(page.getByRole('alert')).toContainText('cancelled');await expect(page.getByRole('dialog',{name:'Settings',exact:true})).toBeVisible();await expect(page.getByText('Authentication verified.',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Verify with passkey',exact:true})).toBeFocused();
+   await expect(page.getByRole('alert')).toContainText('cancelled');await expect(page.getByRole('region',{name:'Settings',exact:true})).toBeVisible();await expect(page.getByText('Authentication verified.',{exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Verify with passkey',exact:true})).toBeFocused();
    // Presence after cancellation cannot complete the abandoned ceremony.
    await auth.cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId:auth.id,enabled:true});await page.waitForTimeout(150);
    expect(starts).toBe(index+1);expect(finishes).toBe(0);expect(changes).toEqual([]);expect(await proof()).toEqual(stale);expect(savedAuth(env).passkeys).toEqual(state.passkeys);expect(savedAuth(env).sessions).toEqual(state.sessions);
@@ -447,8 +453,8 @@ for(const operation of ['add','rename','remove'])test(`Settings cancelled reauth
   if(operation==='add'){await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});await addFromSettings(page,'After proof');await expect(page.locator('.gi-passkey-row')).toHaveCount(2);expect(changes).toEqual(['/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);}
   if(operation==='rename'){await page.getByRole('button',{name:action,exact:true}).click();await page.getByRole('textbox',{name:'Rename passkey',exact:true}).fill('After proof');await page.getByRole('button',{name:'Save passkey name',exact:true}).click();await expect(page.getByText('Name saved.',{exact:true})).toBeVisible();expect(savedAuth(env).passkeys[0].name).toBe('After proof');expect(changes).toEqual(['/api/auth/passkeys/rename']);}
   if(operation==='remove'){await page.getByRole('button',{name:action,exact:true}).click();await page.getByRole('button',{name:'Confirm removal',exact:true}).click();await expect(page.getByText('Passkey removed. Existing login sessions are not signed out.',{exact:true})).toBeVisible();expect(savedAuth(env).passkeys||[]).toEqual([]);expect(changes).toEqual(['/api/auth/passkeys/remove']);}
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue(`Keep ${operation} draft Ω`);
- }finally{await auth.cdp.detach();await env.close();}
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue(`Keep ${operation} draft Ω`);
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Classic Settings shows native credential metadata without exposing authentication material',async({page,context},info)=>{
@@ -475,7 +481,7 @@ test('Classic Settings shows native credential metadata without exposing authent
    expect(typeof secret).toBe('string');expect(secret.length).toBeGreaterThan(10);expect(snapshot).not.toContain(secret);expect(JSON.stringify(inventory.body)).not.toContain(secret);
   }
   expect(new URL(page.url()).search).toBe('');expect(new URL(page.url()).hash).toBe('');await page.screenshot({path:info.outputPath('passkey-metadata.png')});
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 for(const inputMode of ['keyboard','touch'])test(`Classic narrow passkeys avoid horizontal clipping and retain ${inputMode} cancellation ownership`,async({browser},info)=>{
@@ -512,13 +518,13 @@ for(const inputMode of ['keyboard','touch'])test(`Classic narrow passkeys avoid 
   let held=false;const error='Passkey inventory unavailable. '.repeat(5);
   await page.route('**/api/auth/passkeys',async route=>{held=true;await gate;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error})});});
   await reach(page.getByRole('button',{name:'Refresh passkeys',exact:true}));await expect.poll(()=>held).toBe(true);await expect(page.getByRole('status',{exact:true}).filter({hasText:'Refreshing passkeys…'})).toBeVisible();
-  const close=page.getByRole('button',{name:'Close settings',exact:true});
+  const close=page.getByRole('button',{name:'Close Settings',exact:true});
   if(inputMode==='keyboard'){for(let i=0;i<45&&!await close.evaluate(el=>document.activeElement===el);i++)await page.keyboard.press('Tab');await expect(close).toBeFocused();}else await close.focus();
   release();const alert=page.getByRole('alert');await expect(alert).toHaveText(error.trim());await expect(close).toBeFocused();await geometry();
   const errorBox=await alert.boundingBox();expect(errorBox.x).toBeGreaterThanOrEqual(0);expect(errorBox.x+errorBox.width).toBeLessThanOrEqual(391);expect(await alert.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   expect(writes).toEqual([]);expect(savedAuth(env)).toEqual(before);
   await page.screenshot({path:info.outputPath(`passkey-narrow-${inputMode}.png`)});await reach(close);await expect(page.locator('.compose-box textarea')).toHaveValue('Narrow authentication draft Ω');
- }finally{release();await auth.cdp.detach();await env.close();await context.close();}
+ }finally{release();await auth.detach();await env.close();await context.close();}
 });
 
 for(const missing of ['PublicKeyCredential','credentials','create','get','totp-only'])test(`Settings unavailable ${missing} never starts a credential operation and recovers explicitly`,async({page},info)=>{
@@ -526,7 +532,7 @@ for(const missing of ['PublicKeyCredential','credentials','create','get','totp-o
  try{
   await loginTOTP(page,env);await openAuthentication(page);await addFromSettings(page,'Existing laptop');
   if(missing==='totp-only')await changePolicy(page,'totp-only');
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();
   const before=savedAuth(env);const writes=[];
   page.on('request',r=>{if(!['GET','HEAD','OPTIONS'].includes(r.method())&&new URL(r.url()).pathname.startsWith('/api/auth/'))writes.push(new URL(r.url()).pathname);});
   await page.evaluate(missing=>{
@@ -570,7 +576,7 @@ for(const missing of ['PublicKeyCredential','credentials','create','get','totp-o
   expect(await page.evaluate(()=>window.__capabilityCalls)).toEqual(['get','create']);expect(writes).toEqual(['/api/auth/passkeys/reauth/start','/api/auth/passkeys/reauth/finish','/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);
   await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Existing laptop','Recovered API key']);
   expect(savedAuth(env).passkeys[0].credential.id).toBe(before.passkeys[0].credential.id);expect(savedAuth(env).passkeys[0].credential.publicKey).toBe(before.passkeys[0].credential.publicKey);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 for(const fault of ['expired','consumed','other-session','origin','rp','proof','revoked'])test(`Settings native registration ${fault} failure hides proof and retains usable credentials`,async({page,context,browser},info)=>{
@@ -644,7 +650,7 @@ for(const fault of ['expired','consumed','other-session','origin','rp','proof','
    // or mismatched challenge cannot make the cross-session rejection pass.
    expect((await foreign.finish()).status).toBe(200);expect(savedAuth(env).passkeys.map(k=>k.name)).toEqual(['Retained laptop','Other browser']);
   }
- }finally{await otherAuth?.cdp.detach();await otherContext?.close();await auth.cdp.detach();await env.close();}
+ }finally{await otherAuth?.detach();await otherContext?.close();await auth.detach();await env.close();}
 });
 
 test('Settings first passkey waits for native confirmation and retains fresh TOTP sign-in without chat enrolment',async({page,context},info)=>{
@@ -660,7 +666,7 @@ test('Settings first passkey waits for native confirmation and retains fresh TOT
   await expect(page.locator('.gi-passkey-row')).toHaveCount(0);await expect(page.getByText('Passkey registered.',{exact:true})).toHaveCount(0);expect(savedAuth(env).passkeys||[]).toHaveLength(0);
   release();await expect(page.getByText('Passkey registered.',{exact:true})).toBeVisible();await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Laptop']);
   const after=savedAuth(env);expect(after.totp_enabled).toBe(true);expect(after.totp_secret).toBe(before.totp_secret);expect(after.sessions).toEqual(before.sessions);expect(after.passkeys).toHaveLength(1);
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('First passkey draft');expect(await messages()).toEqual(chatBefore);
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('First passkey draft');expect(await messages()).toEqual(chatBefore);
   expect(paths).toEqual(['/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);expect(new URL(page.url()).search).toBe('');expect(new URL(page.url()).hash).toBe('');
   for(const value of [env.secret,start.ceremony_id,start.options.publicKey.challenge]){expect(JSON.stringify(urls)).not.toContain(value);expect(JSON.stringify(await messages())).not.toContain(value);}
   // TOTP availability is tested with a fresh cookie-free sign-in, not only
@@ -668,7 +674,7 @@ test('Settings first passkey waits for native confirmation and retains fresh TOT
   await context.clearCookies();await page.reload();await expect(page.getByRole('button',{name:'Sign in with passkey',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'Authentication code',exact:true}).fill(totp(env.secret));await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('First passkey draft');
   await openAuthentication(page);await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Laptop']);expect(savedAuth(env).passkeys).toEqual(after.passkeys);
- }finally{release();await auth.cdp.detach();await env.close();}
+ }finally{release();await auth.detach();await env.close();}
 });
 
 test('Settings adds a second distinct key with passkey-only proof and no configured TOTP',async({page,context},info)=>{
@@ -686,9 +692,9 @@ test('Settings adds a second distinct key with passkey-only proof and no configu
   await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Laptop','Backup key']);await expect(credentialRow(page,key.id).locator('strong')).toHaveText('Laptop');
   const after=savedAuth(env);expect(after.passkeys).toHaveLength(2);expect(after.passkeys[0]).toEqual(before.passkeys[0]);expect(after.passkeys[1].credential.id).not.toBe(before.passkeys[0].credential.id);expect(after.passkeys[1].credential.publicKey).not.toBe(before.passkeys[0].credential.publicKey);expect(after.sessions).toEqual(before.sessions);expect(after.login_policy).toBe('passkey-only');expect(after.totp_enabled).toBe(false);expect(after.totp_secret||'').toBe('');
   expect(writes).toEqual(['/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);await expect(page.locator('.gi-authentication-pane a')).toHaveCount(0);expect(new URL(page.url()).search).toBe('');
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await context.clearCookies();await page.reload();await expect(page.getByRole('textbox',{name:'Authentication code',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.locator('.compose-box textarea')).toBeVisible();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await context.clearCookies();await page.reload();await expect(page.getByRole('textbox',{name:'Authentication code',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.locator('.compose-box textarea')).toBeVisible();
   await openAuthentication(page);await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Laptop','Backup key']);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Settings confirmed removal rejects a fresh removed-key assertion and accepts only the surviving key',async({page,context},info)=>{
@@ -710,7 +716,7 @@ test('Settings confirmed removal rejects a fresh removed-key assertion and accep
   await page.unrouteAll({behavior:'wait'});await context.clearCookies();await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});await auth.cdp.send('WebAuthn.addCredential',{authenticatorId:auth.id,credential:backup});await page.reload();
   const accepted=page.waitForResponse(r=>r.url().endsWith('/api/auth/passkeys/login/finish'));await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();expect((await accepted).status()).toBe(200);await expect(page.locator('.compose-box textarea')).toBeVisible();await openAuthentication(page);await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Backup key']);
   const surviving=savedAuth(env).passkeys;expect(surviving).toHaveLength(1);expect(surviving[0].name).toBe(before.passkeys[1].name);expect(surviving[0].rp_id).toBe(before.passkeys[1].rp_id);expect(surviving[0].credential.id).toBe(before.passkeys[1].credential.id);expect(surviving[0].credential.publicKey).toBe(before.passkeys[1].credential.publicKey);
- }finally{release();await auth.cdp.detach();await env.close();}
+ }finally{release();await auth.detach();await env.close();}
 });
 
 for(const returnVia of ['pane switch','Settings reopen'])test(`Settings ${returnVia} reconciles a lost registration response without replay`,async({page},info)=>{
@@ -734,10 +740,10 @@ for(const returnVia of ['pane switch','Settings reopen'])test(`Settings ${return
   // Leave before installing the held inventory read. Never click Refresh: a
   // fresh pane must ask the native server itself, not reuse the prior snapshot.
   if(returnVia==='pane switch'){await page.getByRole('button',{name:'General',exact:true}).click();await expect(page.getByRole('heading',{name:'General',exact:true})).toBeVisible();}
-  else{await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(composer).toHaveValue('Uncertain enrolment keeps this draft Ω');}
+  else{await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(composer).toHaveValue('Uncertain enrolment keeps this draft Ω');}
   await expect(page.locator('.gi-authentication-pane')).toHaveCount(0);let reads=0;
   await page.route('**/api/auth/passkeys',async route=>{expect(route.request().method()).toBe('GET');reads++;await readGate;await route.continue();});
-  if(returnVia==='Settings reopen'){await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings',exact:true}).click();}
+  if(returnVia==='Settings reopen'){await page.getByTestId('hamburger').click();await page.getByRole('menuitem',{name:'Settings…',exact:true}).click();}
   await page.getByRole('button',{name:'Authentication',exact:true}).click();await expect.poll(()=>reads).toBe(1);
   await expect(page.getByRole('status').filter({hasText:'Loading passkeys…'})).toBeVisible();await expect(page.getByRole('button',{name:'Refresh passkeys',exact:true})).toBeDisabled();
   await expect(page.locator('.gi-passkey-row')).toHaveCount(0);await expect(page.getByText('No passkeys registered.',{exact:true})).toHaveCount(0);await expect(page.getByText('Passkey registered.',{exact:true})).toHaveCount(0);
@@ -748,10 +754,10 @@ for(const returnVia of ['pane switch','Settings reopen'])test(`Settings ${return
   // not timing-only observations. Neither may replay the consumed ceremony.
   await page.getByRole('button',{name:'General',exact:true}).click();await expect(page.locator('.gi-authentication-pane')).toHaveCount(0);await page.getByRole('button',{name:'Authentication',exact:true}).click();
   await expect(page.getByRole('button',{name:'Refresh passkeys',exact:true})).toBeEnabled();await expect(credentialRow(page,newID)).toHaveCount(1);expect(reads).toBe(2);
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await page.reload();await expect(composer).toHaveValue('Uncertain enrolment keeps this draft Ω');await expect(page.locator('.compose-file-pill[title="reconcile.txt"]')).toBeVisible();
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await page.reload();await expect(composer).toHaveValue('Uncertain enrolment keeps this draft Ω');await expect(page.locator('.compose-file-pill[title="reconcile.txt"]')).toBeVisible();
   await openAuthentication(page);await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Laptop','Uncertain key']);await expect(credentialRow(page,newID)).toHaveCount(1);expect(reads).toBe(3);
   expect(savedAuth(env)).toEqual(committed);expect(writes).toEqual(['/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);
- }finally{release();await page.unrouteAll({behavior:'wait'});await auth.cdp.detach();await env.close();}
+ }finally{release();await page.unrouteAll({behavior:'wait'});await auth.detach();await env.close();}
 });
 
 test('Passkey inventory refuses account queries without disclosing or changing the owner credentials',async({page},info)=>{
@@ -765,7 +771,7 @@ test('Passkey inventory refuses account queries without disclosing or changing t
   }
   await page.getByRole('button',{name:'Refresh passkeys',exact:true}).click();await expect(page.getByRole('button',{name:'Refresh passkeys',exact:true})).toBeEnabled();await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Private laptop']);
   expect(await list(page)).toEqual(inventory);expect(savedAuth(env)).toEqual(before);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 const removalCases=[
@@ -806,7 +812,7 @@ for(const example of removalCases)test(`Settings removal explains ${example.name
    }
    expect(savedAuth(env).sessions).toEqual(before.sessions);expect(await context.cookies()).toEqual(cookies);expect(await page.evaluate(async()=>(await fetch('/api/sessions')).status)).toBe(200);
   }finally{release();await page.unrouteAll({behavior:'wait'});}
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Settings rejects a verified duplicate credential without replacing the original key',async({page,context},info)=>{
@@ -843,7 +849,7 @@ test('Settings rejects a verified duplicate credential without replacing the ori
   expect(writes).toEqual(['/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);expect(savedAuth(env).passkeys).toEqual(before.passkeys);
   await context.clearCookies();await auth.cdp.send('WebAuthn.clearCredentials',{authenticatorId:auth.id});await auth.cdp.send('WebAuthn.addCredential',{authenticatorId:auth.id,credential:laptop});await page.reload();await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.locator('.compose-box textarea')).toBeVisible();
   await openAuthentication(page);await expect(page.locator('.gi-passkey-row strong')).toHaveText(['Laptop']);await expect(credentialRow(page,originalID)).toHaveCount(1);expect(savedAuth(env).passkeys[0].credential.publicKey).toBe(before.passkeys[0].credential.publicKey);
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 for(const ending of ['logout','expiry'])test(`Removing a passkey preserves sessions until explicit ${ending}`,async({page,browser,context},info)=>{
@@ -852,7 +858,7 @@ for(const ending of ['logout','expiry'])test(`Removing a passkey preserves sessi
   await loginTOTP(page,env);await openAuthentication(page);await addFromSettings(page,'Laptop');
   await page.getByRole('button',{name:'Verify with passkey',exact:true}).click();await expect(page.getByText('Authentication verified.',{exact:true})).toBeVisible();
   await other.addInitScript(id=>localStorage.setItem('gi_session_id',id),env.main.id);await loginTOTP(other,env);
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toBeFocused();await page.locator('.compose-box textarea').fill('Removal keeps draft Ω');await page.locator('.compose-box input[type=file]').setInputFiles({name:'logout.txt',mimeType:'text/plain',buffer:Buffer.from('Retained logout bytes')});await expect(page.locator('.compose-file-pill[title="logout.txt"]')).toBeVisible();await openAuthentication(page);
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toBeFocused();await page.locator('.compose-box textarea').fill('Removal keeps draft Ω');await page.locator('.compose-box input[type=file]').setInputFiles({name:'logout.txt',mimeType:'text/plain',buffer:Buffer.from('Retained logout bytes')});await expect(page.locator('.compose-file-pill[title="logout.txt"]')).toBeVisible();await openAuthentication(page);
   const before=savedAuth(env),cookies=await context.cookies(),otherCookies=await otherContext.cookies();const ownerHash=createHash('sha256').update(cookies.find(c=>c.name==='gi_session').value).digest('hex');
   expect(before.sessions.find(s=>s.token_hash===ownerHash).auth_factor).toBe('webauthn');
   await page.getByRole('button',{name:'Remove Laptop',exact:true}).click();await expect(page.getByRole('group',{name:'Confirm passkey removal'})).toContainText('Existing login sessions are not signed out');await page.getByRole('button',{name:'Confirm removal',exact:true}).click();await expect(page.locator('.gi-passkey-row')).toHaveCount(0);await expect(page.getByText('Passkey removed. Existing login sessions are not signed out.',{exact:true})).toBeVisible();
@@ -874,7 +880,7 @@ for(const ending of ['logout','expiry'])test(`Removing a passkey preserves sessi
   expect(await page.evaluate(async()=>(await fetch('/api/sessions')).status)).toBe(401);expect(await other.evaluate(async()=>(await fetch('/api/sessions')).status)).toBe(200);expect(await otherContext.cookies()).toEqual(otherCookies);
   expect(savedAuth(env).totp_secret).toBe(removed.totp_secret);expect(savedAuth(env).passkeys||[]).toEqual([]);
   await page.getByRole('textbox',{name:'Authentication code',exact:true}).fill(totp(env.secret));await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Removal keeps draft Ω');await expect(page.locator('.compose-file-pill[title="logout.txt"]')).toBeVisible();
- }finally{await otherContext.close();await auth.cdp.detach();await env.close();}
+ }finally{await otherContext.close();await auth.detach();await env.close();}
 });
 
 for(const fault of ['server error','false success','lost response'])test(`Settings logout ${fault} requires explicit reconciliation without replay`,async({page},info)=>{
@@ -934,7 +940,7 @@ test('Actual insecure host blocks browser authority before Settings without weak
   // Same token and persisted key remain usable at the actual configured origin.
   expect(await page.evaluate(()=>isSecureContext)).toBe(true);expect((await list(page)).body.passkeys.map(k=>k.name)).toEqual(['Localhost key']);
   await page.getByRole('button',{name:'Verify with passkey',exact:true}).click();await expect(page.getByText('Authentication verified.',{exact:true})).toBeVisible();
- }finally{await insecureBrowser?.close();await auth.cdp.detach();await env.close();}
+ }finally{await insecureBrowser?.close();await auth.detach();await env.close();}
 });
 
 test('Settings first-owner setup enables a real first passkey without chat enrolment',async({page,context},info)=>{
@@ -947,7 +953,7 @@ test('Settings first-owner setup enables a real first passkey without chat enrol
   expect(writes).toEqual(['/api/auth/setup/start','/api/auth/setup/finish','/api/auth/passkeys/register/start','/api/auth/passkeys/register/finish']);
   await context.clearCookies();await page.reload();await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('First owner then first key Ω');await openAuthentication(page);await expect(page.locator('.gi-passkey-row strong')).toHaveText(['First laptop']);
   await context.clearCookies();await page.reload();await page.getByRole('textbox',{name:'Authentication code',exact:true}).fill(totp(secret));await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('First owner then first key Ω');
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 async function changePolicy(page,value){
@@ -977,10 +983,10 @@ test('Settings changes accepted factors without lockout and reauthenticates unde
   await expect(page.getByRole('button',{name:'Verify code',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Add passkey',exact:true})).toBeDisabled();await expect(page.locator('.gi-passkey-row')).toHaveCount(1);await expect(page.getByRole('button',{name:'Remove Laptop',exact:true})).toBeDisabled();
   await page.getByRole('textbox',{name:'Reauthentication code',exact:true}).fill(totp(env.secret));await page.getByRole('button',{name:'Verify code',exact:true}).click();await expect(page.getByText('Authentication verified.',{exact:true})).toBeVisible();
   await changePolicy(page,'either');expect(JSON.parse(readFileSync(env.authPath,'utf8')).passkeys[0].credential.publicKey).toEqual(before.passkeys[0].credential.publicKey);
-  await page.getByRole('button',{name:'Close settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Policy changes retain this draft');
+  await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Policy changes retain this draft');
   await env.restart();await context.clearCookies();await page.reload();await expect(page.getByRole('button',{name:'Sign in with passkey',exact:true})).toBeVisible();await expect(page.getByRole('textbox',{name:'Authentication code',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(page.locator('.compose-box textarea')).toHaveValue('Policy changes retain this draft');
- }finally{await auth.cdp.detach();await env.close();}
+ }finally{await auth.detach();await env.close();}
 });
 
 test('Two Settings views concurrently remove different keys without deleting the last sign-in factor',async({page,browser},info)=>{
@@ -1041,7 +1047,7 @@ test('Two Settings views concurrently remove different keys without deleting the
   await winner.page.context().clearCookies();await winner.page.reload();await expect(winner.page.getByRole('textbox',{name:'Authentication code',exact:true})).toHaveCount(0);
   await winner.page.getByRole('button',{name:'Sign in with passkey',exact:true}).click();await expect(winner.page.locator('.compose-box textarea')).toBeVisible();await openAuthentication(winner.page);
   await expect(winner.page.locator('.gi-passkey-row')).toHaveCount(1);await expect(credentialRow(winner.page,survivor.id).locator('strong')).toHaveText(survivor.name);
- }finally{release();await otherAuth.cdp.detach();await otherContext.close();await auth.cdp.detach();await env.close();}
+ }finally{release();await otherAuth.detach();await otherContext.close();await auth.detach();await env.close();}
 });
 
 test('Policy changes reject stale browser revisions and protect a pending last-key removal',async({page,browser},info)=>{
@@ -1063,7 +1069,7 @@ test('Policy changes reject stale browser revisions and protect a pending last-k
   await page.route('**/api/auth/policy',route=>route.request().method()==='POST'?route.fulfill({status:503,contentType:'application/json',body:'{"error":"Policy unavailable"}'}):route.continue());
   await page.getByRole('combobox',{name:'Accepted sign-in methods',exact:true}).selectOption('either');await page.getByRole('button',{name:'Change sign-in policy',exact:true}).click();await page.getByRole('button',{name:'Confirm policy change',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Policy unavailable');expect(JSON.parse(readFileSync(env.authPath,'utf8')).login_policy).toBe('passkey-only');
   await page.unroute('**/api/auth/policy');
- }finally{await otherContext.close();await auth.cdp.detach();await env.close();}
+ }finally{await otherContext.close();await auth.detach();await env.close();}
 });
 
 for (const hold of ['request', 'response']) test(`passkey login cancellation owns only the browser prompt, with held start ${hold} and finish`, async ({page, context}, info) => {
@@ -1113,5 +1119,5 @@ for (const hold of ['request', 'response']) test(`passkey login cancellation own
   releaseFinish();await expect(page.locator('.compose-box textarea')).toHaveValue('login boundary draft Ω');
   expect(await page.evaluate(async()=>(await(await fetch('/api/auth/status')).json()).authenticated)).toBe(true);
   expect(starts).toBe(2);expect(finishes).toBe(1);expect(errors).toEqual([]);
- } finally {releaseStart();releaseFinish();await page.unrouteAll({behavior:'wait'});await auth.cdp.detach();await env.close();}
+ } finally {releaseStart();releaseFinish();await page.unrouteAll({behavior:'wait'});await auth.detach();await env.close();}
 });

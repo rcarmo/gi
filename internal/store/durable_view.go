@@ -8,6 +8,16 @@ import (
 // AddDurableViewMessage projects a journal-owned message. Reapplying an
 // identical projection is harmless; a reused ID with different content fails.
 func (s *Store) AddDurableViewMessage(ctx context.Context, id, sessionID, role, content string, payload map[string]any) (bool, error) {
+	return s.addDurableViewMessage(ctx, id, sessionID, role, content, payload, "", nil)
+}
+
+// AddDurableViewReply projects the last provider request's occupancy together
+// with the journal-owned reply. Replays neither duplicate nor refresh the measurement.
+func (s *Store) AddDurableViewReply(ctx context.Context, id, sessionID, turnID, content string, payload, measurement map[string]any) (bool, error) {
+	return s.addDurableViewMessage(ctx, id, sessionID, "assistant", content, payload, turnID, measurement)
+}
+
+func (s *Store) addDurableViewMessage(ctx context.Context, id, sessionID, role, content string, payload map[string]any, turnID string, measurement map[string]any) (bool, error) {
 	raw, err := marshalJSON(payload)
 	if err != nil {
 		return false, err
@@ -36,6 +46,21 @@ func (s *Store) AddDurableViewMessage(ctx context.Context, id, sessionID, role, 
 			return false, fmt.Errorf("durable message projection conflicts with %q", id)
 		}
 		return false, nil
+	}
+	if measurement != nil {
+		measured, err := marshalJSON(measurement)
+		if err != nil {
+			return false, err
+		}
+		result, err := tx.ExecContext(ctx, `insert into turn_events (turn_id, session_id, seq, event_type, payload_json, created_at)
+			select t.id, t.session_id, coalesce((select max(seq)+1 from turn_events where turn_id=t.id),1),
+			'context.measured', ?, `+defaultNow+` from turns t where t.id=? and t.session_id=?`, measured, turnID, sessionID)
+		if err != nil {
+			return false, err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return false, fmt.Errorf("durable reply %q has no matching session turn", id)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `update sessions set updated_at = `+defaultNow+` where id = ?`, sessionID); err != nil {
 		return false, err

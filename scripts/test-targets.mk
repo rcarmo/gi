@@ -855,7 +855,7 @@ test-notification-helpers:
 test-ux-notifications: build-web
 	mkdir -p $(dir $(UX_LOCAL_BIN))
 	$(GO) build -o $(UX_LOCAL_BIN) ./tests/ux/server
-	GI_UX_NOTIFICATIONS=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config=playwright.web-regression.config.mjs tests/web-regression/notifications.spec.mjs
+	GI_UX_NOTIFICATIONS=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config=playwright.web-regression.config.mjs tests/web-regression/notifications.spec.mjs $(UX_PARITY_ARGS)
 
 .PHONY: test-voice-input-helpers test-ux-voice-input
 test-voice-input-helpers:
@@ -955,7 +955,7 @@ test-passkey-criteria:
 
 test-ux-passkeys: build-web test-passkey-criteria
 	$(GO) build -o $(UX_LOCAL_BIN) ./tests/ux/server
-	GI_UX_PASSKEYS=1 GI_UX_SERVER_BIN=$(UX_LOCAL_BIN) $(BUN) x playwright test --config playwright.web-regression.config.mjs tests/web-regression/passkeys.spec.mjs --project=chromium-phone --project=chromium-tablet --project=chromium-desktop
+	GI_UX_PASSKEYS=1 GI_UX_SERVER_BIN=$(abspath $(UX_LOCAL_BIN)) $(PLAYWRIGHT) test --config playwright.web-regression.config.mjs tests/web-regression/passkeys.spec.mjs --project=chromium-phone --project=chromium-tablet --project=chromium-desktop $(UX_PARITY_ARGS)
 
 test-ux-auth: build-web
 	$(GO) build -o $(UX_LOCAL_BIN) ./tests/ux/server

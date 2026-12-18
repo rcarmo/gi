@@ -19,7 +19,7 @@ import { composeTransfers } from './gi-compose-transfer.js';
 import { randomClientId } from './gi-random-id.js';
 import { recoverSubmittedPrompt, recoverPendingSends } from './gi-send-recovery.js';
 import type { PendingSend } from './gi-drafts.js';
-import { pageRequestLifetime } from './gi-page-requests.js';
+import { PageLeavingError, pageRequestLifetime } from './gi-page-requests.js';
 const pageRequestSignal = pageRequestLifetime(typeof window !== 'undefined' ? window : new EventTarget());
 
 const API_BASE = '';
@@ -509,6 +509,7 @@ export async function sendAgentMessage(agentId: string, content: string, _thread
         payload.parent_turn_id = options.parent_turn_id;
     }
     const activity = composeTransfers.begin(sessionId, 'send');
+    const requestLifetime = pageRequestSignal();
     try {
         const response = await request(`/api/sessions/${encodeURIComponent(sessionId)}/prompt`, {
             method: 'POST', body: JSON.stringify(payload),
@@ -520,9 +521,11 @@ export async function sendAgentMessage(agentId: string, content: string, _thread
         // Recover a proven admission after a lost transport reply. No POST retry.
         // HTTP errors remain explicit failures, not candidates for inference.
         if (['TypeError', 'AbortError'].includes(error?.name)) {
+            if (options?.client_request_id && requestLifetime.aborted) throw new PageLeavingError();
             const recovered = await recoverSubmittedPrompt(sessionId, payload.client_request_id,
                 path => request(path, { signal: AbortSignal.timeout(3000) }));
             if (recovered) return recovered;
+            if (options?.client_request_id && requestLifetime.aborted) throw new PageLeavingError();
             throw new Error('Delivery is unknown. Check the conversation before explicitly retrying.');
         }
         throw error;

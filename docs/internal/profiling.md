@@ -58,7 +58,9 @@ Set `PROFILING=1` for pre-release verification or a targeted diagnostic run.
 Ordinary development tests do not require profiling. Inspect CPU, `alloc_space`
 and `alloc_objects`, investigate material outliers and remeasure fixes with the
 same workload. The Makefile wrapper includes prerequisites, startup and cleanup.
-`GI_TEST_PROFILE_ACTIVE` is an internal recursion marker.
+`GI_TEST_PROFILE_ACTIVE` is an internal recursion marker. The wrapper uses
+`scripts/profile-summary.mjs` for Node and Chromium captures. The helper is
+part of Gi, so a clean checkout does not need the former fixture submodule.
 
 - **`PROFILING=1 make test`**, with or without `TEST_RUN`: `testprofile go` runs each package with
   tests on its own (`go test -json -cpuprofile -memprofile`; one package at a

@@ -119,7 +119,6 @@ func runMode(args []string) int {
 	rep.CPU, rep.PeakRSS = childrenUsage()
 	rep.ExitCode = exitCode(err)
 	prev := lastReport(*dir, reportName)
-	save(*dir, rep)
 	if root := os.Getenv("GI_TEST_RUN_ROOT"); root != "" {
 		if err := analyzeRunCaptures(root); err != nil {
 			fmt.Fprintln(os.Stderr, "capture analysis:", err)
@@ -137,6 +136,7 @@ func runMode(args []string) int {
 			}
 		}
 	}
+	save(*dir, rep)
 	fmt.Printf("\n── %s profile ── wall %s · cpu %s · peak RSS %s%s\n", *name, dur(rep.Wall), dur(rep.CPU), mb(rep.PeakRSS), compareTotals(prev, rep))
 	return rep.ExitCode
 }
@@ -595,7 +595,9 @@ func analyzeRunCaptures(root string) error {
 	if os.Getenv("PROFILING") != "1" {
 		return nil
 	}
-	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+	profileDirs := map[string]bool{}
+	nodeProfiles := filepath.Join(root, "profiles", "node")
+	if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -621,13 +623,26 @@ func analyzeRunCaptures(root string) error {
 				}
 			}
 		}
-		if name == "browser.cpuprofile" || (strings.HasSuffix(name, ".cpuprofile") && strings.Contains(path, "profiles/node")) {
-			cmd := exec.Command("node", "tests/web-fixtures/tools/profile-summary.mjs", filepath.Dir(path), "5")
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-			if err := cmd.Run(); err != nil {
-				return err
-			}
+		dir := filepath.Dir(path)
+		if name == "browser.cpuprofile" || name == "browser.heapprofile" ||
+			(dir == nodeProfiles && (strings.HasSuffix(name, ".cpuprofile") || strings.HasSuffix(name, ".heapprofile"))) {
+			profileDirs[dir] = true
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	dirs := make([]string, 0, len(profileDirs))
+	for dir := range profileDirs {
+		dirs = append(dirs, dir)
+	}
+	sort.Strings(dirs)
+	for _, dir := range dirs {
+		cmd := exec.Command("node", "scripts/profile-summary.mjs", dir, "5")
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("summarize JS captures in %s: %w", dir, err)
+		}
+	}
+	return nil
 }

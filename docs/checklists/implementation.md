@@ -988,3 +988,8 @@ Direct port of Piclaw's `/meters` functionality. On by default until slash comma
 
 - [x] Run the legacy browser matrix through the real durable engine with a disposable loopback provider, not host credentials. `make test-ux`: 151 passed, 13 fixture-dependent skips.
 - [x] Verify signed-in provider allowances, theme contrast, and the workbench layout in the offline visual suite: 5 passed. Keep exact durable journal-boundary coverage in Go.
+
+### v0.3.0 release CI repair
+
+- [x] Restore browser profile analysis and build the frontend before testing generated chunks. Repair durable context measurement, draft receipt recovery and Settings focus/cancellation. Local gates passed: 3,087 profiled Go tests, 32 profiled HTTP send tests, 18 context-meter cases, 42 startup journeys, and six cases each for focused passkey and notification logout checks.
+- [ ] Repair the remaining required release jobs, including the terminal retry fixture, durable tool events and message retrieval, and composer regressions. Run the full CI workflow without publishing before creating another release tag.

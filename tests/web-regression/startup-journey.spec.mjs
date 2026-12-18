@@ -90,7 +90,7 @@ test('New session failure retains the parent and a delayed success cannot steal 
   await page.unrouteAll({behavior:'wait'});let held=false;const gate=new Promise(r=>release=r);
   await page.route(`**/api/sessions/${parent}/fork`,async route=>{held=true;await gate;await route.continue();});
   await page.getByRole('button',{name:/Manage sessions for/}).last().click();await page.getByRole('button',{name:'New branch',exact:true}).click();await expect.poll(()=>held).toBe(true);
-  await page.keyboard.press('Control+,');const close=page.getByRole('button',{name:'Close settings',exact:true});await expect(close).toBeFocused();release();await expect.poll(()=>selected(page)).not.toBe(parent);await expect(close).toBeFocused();await expect(page.locator('.settings-dialog')).toBeVisible();expect(forks).toBe(2);
+  await page.keyboard.press('Control+,');const settings=page.getByRole('region',{name:'Settings',exact:true});const general=settings.getByRole('button',{name:'General',exact:true});await expect(general).toBeFocused();release();await expect.poll(()=>selected(page)).not.toBe(parent);await expect(general).toBeFocused();await expect(settings).toBeVisible();expect(forks).toBe(2);
  }finally{release();await page.unrouteAll({behavior:'wait'});await page.close();await env.close();}
 });
 

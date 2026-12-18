@@ -165,7 +165,30 @@ export function GiSettingsTabContent({ chatJid, initialSection = 'general', onCl
         setFilter('');
         if (section in FILTERS) filterRef.current?.focus();
     }, [section, chatJid]);
-    // Make the first painted shell modal, including focus and Escape handling.
+    useLayoutEffect(() => {
+        if (variant !== 'tab') return;
+        const pane = dialog.current;
+        if (!pane) return;
+        if (!pane.contains(document.activeElement)) {
+            pane.querySelector<HTMLButtonElement>('.settings-nav-item.active')?.focus({ preventScroll: true });
+        }
+        // Escape dismisses an active authentication operation, not the work
+        // tab. A disabled auth button may temporarily return focus to body.
+        const cancelAuthentication = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+                !pane.getClientRects().length || getComputedStyle(pane).visibility !== 'visible') return;
+            const focused = document.activeElement;
+            if (focused !== document.body && !pane.contains(focused)) return;
+            const operation = pane.querySelector('[data-auth-escape="true"]');
+            if (!operation) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            operation.dispatchEvent(new Event('gi-auth-escape'));
+        };
+        window.addEventListener('keydown', cancelAuthentication, true);
+        return () => window.removeEventListener('keydown', cancelAuthentication, true);
+    }, [variant]);
+    // Only the standalone dialog traps focus and closes on ordinary Escape.
     useLayoutEffect(() => {
         if (variant === 'tab') return;
         const app = document.getElementById('app');

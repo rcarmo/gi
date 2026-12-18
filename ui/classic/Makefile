@@ -8,7 +8,8 @@ deps:
 build: deps
 	$(BUN) run build.js
 
-test: deps
+# The settings chunk test inspects the generated graph, including on clean CI checkouts.
+test: build
 	$(BUN) test ./tests/unit/
 
 check: deps

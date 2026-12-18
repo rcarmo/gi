@@ -274,7 +274,8 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		finish(fmt.Errorf("submission %d did not produce an answer (%s)", submission.ID(), result.Record.Reason))
 		return
 	}
-	if err := r.projectDurableActivity(ctx, run, conversation, result.Record); err != nil {
+	previousResponses, err := r.projectDurableActivity(ctx, run, conversation, result.Record)
+	if err != nil {
 		finish(err)
 		return
 	}
@@ -292,15 +293,20 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 	}
 	msgID := fmt.Sprintf("durable-reply-%020d", result.Record.Answer)
 	payload := map[string]any{"kind": "chat", "turn_id": run.turnID, "agent_id": run.agentID, "durable_submission": submission.ID(), "durable_entry": durableEntryString(result.Record.Answer), "provider_content_blocks": result.Message.Content}
-	inserted, err := s.AddDurableViewMessage(ctx, msgID, run.sessionID, "assistant", text.String(), payload)
+	iterations := previousResponses + 1
+	measurement := responseContextMeasurement(run.model, result.Message.Usage, iterations)
+	inserted, err := s.AddDurableViewReply(ctx, msgID, run.sessionID, run.turnID, text.String(), payload, measurement)
 	if err != nil {
 		finish(err)
 		return
 	}
 	if inserted {
+		if measurement != nil {
+			r.engine.PublishRuntimeTurnEvent("context_measured", run.sessionID, run.turnID, "", "running", "inference", measurement)
+		}
 		r.broadcastPost(run.sessionID, run.turnID, msgID, text.String(), run.agentID)
 	}
-	r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, 1)
+	r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, iterations)
 }
 
 func (r *sessionRunner) durableEvent(run *preparedTurnRun, event durable.AgentEvent) {

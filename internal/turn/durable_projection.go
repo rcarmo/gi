@@ -12,12 +12,13 @@ import (
 // projectDurableActivity replays only the journal entries between a request
 // and its final answer. Each page is bounded, and stable entry IDs make a
 // second pass after a restart safe.
-func (r *sessionRunner) projectDurableActivity(ctx context.Context, run *preparedTurnRun, conversation *durable.ConversationHandle, settled durable.SubmissionRecord) error {
+func (r *sessionRunner) projectDurableActivity(ctx context.Context, run *preparedTurnRun, conversation *durable.ConversationHandle, settled durable.SubmissionRecord) (int, error) {
 	if settled.Entry == 0 || settled.Answer <= settled.Entry {
-		return nil
+		return 0, nil
 	}
 	query := durable.EntryQuery{Conversation: conversation.ID(), MinEntryID: settled.Entry + 1, MaxEntryID: settled.Answer - 1, Order: durable.Ascending}
 	var cursor durable.Cursor
+	var responses int
 	for {
 		var page durable.Page[durable.Entry]
 		if _, err := conversation.Commit(ctx, func(tx *durable.Tx) (any, error) {
@@ -25,10 +26,13 @@ func (r *sessionRunner) projectDurableActivity(ctx context.Context, run *prepare
 			page, err = tx.ScanEntries(query, 32, cursor)
 			return nil, err
 		}); err != nil {
-			return err
+			return 0, err
 		}
 		for _, entry := range page.Items {
 			for position, message := range entry.Model {
+				if message.Role == goai.RoleAssistant && message.Provider != "" && message.Model != "" {
+					responses++
+				}
 				role, text, payload := durableActivityMessage(message)
 				if role == "" {
 					continue
@@ -37,13 +41,13 @@ func (r *sessionRunner) projectDurableActivity(ctx context.Context, run *prepare
 				payload["durable_entry"] = durableEntryString(entry.ID)
 				id := fmt.Sprintf("durable-activity-%020d-%02d", entry.ID, position)
 				if _, err := r.store.AddDurableViewMessage(ctx, id, run.sessionID, role, text, payload); err != nil {
-					return err
+					return 0, err
 				}
 			}
 		}
 		cursor = page.Next
 		if cursor == nil {
-			return nil
+			return responses, nil
 		}
 	}
 }

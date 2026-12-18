@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -75,6 +77,46 @@ esac
 				t.Fatal("ordinary tests created profile data")
 			}
 		})
+	}
+}
+
+func TestAnalyzeBrowserCapturesUsesOwnedSummary(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is required for JavaScript capture analysis")
+	}
+	t.Chdir("../..")
+	t.Setenv("PROFILING", "1")
+	root := t.TempDir()
+	fixtures := map[string]string{
+		"browser.cpuprofile":  `{"nodes":[{"id":1,"callFrame":{"functionName":"render"}}],"samples":[1],"timeDeltas":[1000]}`,
+		"browser.heapprofile": `{"head":{"callFrame":{"functionName":"allocate"},"selfSize":1024}}`,
+	}
+	for name, data := range fixtures {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	previous := os.Stdout
+	os.Stdout = w
+	err = analyzeRunCaptures(root)
+	os.Stdout = previous
+	w.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"browser.cpuprofile", "browser.heapprofile", "render", "allocate"} {
+		if strings.Count(string(data), label) != 1 {
+			t.Fatalf("expected one summary for %q, got %s", label, data)
+		}
 	}
 }
 

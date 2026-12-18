@@ -1,4 +1,6 @@
 import type { Draft } from "../gi-drafts.js";
+import { PageLeavingError } from '../gi-page-requests.js';
+import { contextPresentation } from '../gi-context-usage.js';
 import { goalInputDisplayText } from "../ui/goal-input-display.ts";
 import { createDictationComposerBinding } from '../ui/composer-dictation-binding.js';
 import { subscribeDictationProviders } from '../ui/composer-dictation-registry.js';
@@ -357,41 +359,34 @@ export function resolveComposeExtensionWorkingDisplay(workingState, frameIndex =
  * Green through 75%, amber through 90%, red above 90%. Unknown usage is neutral.
  */
 function ContextPie({ usage, onCompact, compactionLabel = '', compactionTitle = '' }) {
-    const pct = Number.isFinite(usage.percent) ? Math.min(100, Math.max(0, usage.percent)) : null;
-    const tokens = Number.isFinite(usage.tokens) && usage.tokens >= 0 ? usage.tokens : null;
-    const window = Number.isFinite(usage.contextWindow) && usage.contextWindow > 0 ? usage.contextWindow : null;
+    const { label, fill, color } = contextPresentation(usage);
     const canCompact = typeof onCompact === 'function';
     const compactLabel = canCompact ? 'Compact context' : 'Context usage';
-    const percentLabel = pct == null ? 'unavailable' : `${pct.toFixed(0)}%`;
-    const label = `Context: ${formatK(tokens)} / ${formatK(window)} tokens (${percentLabel})`;
-    const activeCompactionLabel = typeof compactionLabel === 'string' ? compactionLabel.trim() : '';
-    const activeCompactionTitle = typeof compactionTitle === 'string' ? compactionTitle.trim() : '';
-    const title = activeCompactionLabel
-        ? `${label}\n${activeCompactionTitle || 'Smart compaction'} · ${activeCompactionLabel}`
+    const activeCompactionLabel = `${usage.hostElapsed || compactionLabel || ''}`.trim();
+    const activeCompactionTitle = `${compactionTitle || 'Smart compaction'}`.trim();
+    const ariaLabel = activeCompactionLabel
+        ? usage.hostLabel || `${label}\n${activeCompactionTitle} · ${activeCompactionLabel}`
         : `${label}\n${compactLabel}`;
+    const title = usage.hostTitle || ariaLabel;
 
-    // Pie arc: SVG circle with stroke-dasharray trick.
-    // Circle circumference = 2πr = 2π×9 ≈ 56.55
+    // Saturate the arc, not the measured percentage announced to the user.
     const r = 9;
     const circ = 2 * Math.PI * r;
-    const filled = ((pct ?? 0) / 100) * circ;
-
-    const color = pct == null ? 'var(--text-secondary)'
-                : pct > 90 ? 'var(--context-red, #ef4444)'
-                : pct > 75 ? 'var(--context-amber, #f59e0b)'
-                : 'var(--context-green, #22c55e)';
+    const filled = (fill / 100) * circ;
 
     return html`
         <button
             class=${`compose-context-pie icon-btn${activeCompactionLabel ? ' is-compacting' : ''}`}
             type="button"
             title=${title}
-            aria-label=${title}
+            data-tooltip=${title}
+            aria-label=${ariaLabel}
+            aria-description=${usage.hostDescription || undefined}
             disabled=${!canCompact}
             onClick=${(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (canCompact) onCompact();
+                if (canCompact && !usage.hostDescription && !usage.hostActive) onCompact();
             }}
         >
             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -2762,6 +2757,9 @@ export function ComposeBox({
                 setSubmitNotice(resolveUiOnlyCommandNotice(baseContent, response));
                 onPost?.(response);
             } catch (error) {
+                // The next page owns receipt recovery. Do not write an
+                // optimistic restoration from the document being replaced.
+                if (capture && error instanceof PageLeavingError) return;
                 const responseIsCurrent = submissionChatJid === currentChatJidRef.current;
                 const message = error?.message || 'Failed to send message.';
                 if (capture) durableDraft.failSubmission?.(submissionChatJid, capture.token, message);
