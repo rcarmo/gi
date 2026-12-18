@@ -49,6 +49,16 @@ func (s *Store) FinishCompaction(ctx context.Context, sessionID, turnID string, 
 }
 
 func (s *Store) FinishCompactionWithBoundary(ctx context.Context, sessionID, turnID string, startedSeq int, outcome, summary string, payload map[string]any, boundary *ContextBoundary) (string, error) {
+	return s.finishCompaction(ctx, sessionID, turnID, startedSeq, outcome, summary, payload, boundary, false)
+}
+
+// FinishProjectedCompaction records a boundary already committed in the
+// durable journal, without mutating Gi's legacy model context.
+func (s *Store) FinishProjectedCompaction(ctx context.Context, sessionID, turnID string, startedSeq int, outcome, summary string, payload map[string]any) (string, error) {
+	return s.finishCompaction(ctx, sessionID, turnID, startedSeq, outcome, summary, payload, nil, true)
+}
+
+func (s *Store) finishCompaction(ctx context.Context, sessionID, turnID string, startedSeq int, outcome, summary string, payload map[string]any, boundary *ContextBoundary, projected bool) (string, error) {
 	switch outcome {
 	case "completed", "cancelled", "suppressed", "failed":
 	default:
@@ -84,7 +94,7 @@ func (s *Store) FinishCompactionWithBoundary(ctx context.Context, sessionID, tur
 	for k, v := range payload {
 		copyPayload[k] = v
 	}
-	copyPayload["durable_context"] = false
+	copyPayload["durable_context"] = outcome == "completed" && projected
 	if outcome == "completed" && boundary != nil {
 		if err = commitContextBoundary(ctx, tx, sessionID, summary, boundary); err != nil {
 			return "", err

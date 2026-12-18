@@ -2,6 +2,7 @@ package turn
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rcarmo/gi/internal/compaction"
 	"github.com/rcarmo/gi/internal/config"
 	"github.com/rcarmo/gi/internal/inference"
 	"github.com/rcarmo/gi/internal/shellenv"
@@ -205,6 +207,7 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		if text, _ := run.turn.Metadata["custom_instructions"].(string); text != "" {
 			instructions = &text
 		}
+		var summary string
 		id, compactErr := conversation.Compact(ctx, instructions)
 		if compactErr == nil {
 			var task durable.TaskRecord
@@ -212,6 +215,8 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 			if compactErr == nil && task.State.Outcome != nil {
 				if task.State.Outcome.Status != "completed" {
 					compactErr = fmt.Errorf("compaction ended with outcome %s", task.State.Outcome.Status)
+				} else {
+					summary, compactErr = r.projectedCompactionSummary(ctx, conversation.ID(), task.State.Outcome.Result)
 				}
 			} else if compactErr == nil && task.State.Status != "done" {
 				compactErr = fmt.Errorf("compaction ended with status %s", task.State.Status)
@@ -224,8 +229,12 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 				outcome = "cancelled"
 			}
 		}
-		if _, finishErr := s.FinishCompaction(ctx, run.sessionID, run.turnID, sequence, outcome, "", map[string]any{"operation": "manual_compaction", "durable": true}); compactErr == nil {
+		committed, finishErr := s.FinishProjectedCompaction(context.WithoutCancel(ctx), run.sessionID, run.turnID, sequence, outcome, summary, map[string]any{"operation": "manual_compaction", "durable": true})
+		if compactErr == nil {
 			compactErr = finishErr
+			if committed == "cancelled" && compactErr == nil {
+				compactErr = context.Canceled
+			}
 		}
 		if compactErr != nil {
 			finish(compactErr)
@@ -321,6 +330,57 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		r.broadcastPost(run.sessionID, run.turnID, msgID, text.String(), run.agentID)
 	}
 	r.finishTurnOK(s, run.turnID, run.sessionID, run.agentID, run.model, iterations)
+}
+
+// Read the exact write owned by the compaction task; do not infer a summary
+// from the latest visible transcript or repeat the provider request.
+func (r *sessionRunner) projectedCompactionSummary(ctx context.Context, conversation durable.ID, result *durable.TaskValue) (string, error) {
+	if result == nil {
+		return "", errors.New("compaction result unavailable")
+	}
+	raw, err := json.Marshal(result.Value)
+	if err != nil {
+		return "", err
+	}
+	var ids struct {
+		Entry      durable.ID `json:"entryId"`
+		Submission durable.ID `json:"submissionId"`
+	}
+	if err := json.Unmarshal(raw, &ids); err != nil {
+		return "", err
+	}
+	if ids.Submission != 0 {
+		submission, err := r.engine.durable.Submission(ctx, ids.Submission)
+		if err != nil {
+			return "", err
+		}
+		settled, err := submission.Wait(ctx)
+		if err != nil {
+			return "", err
+		}
+		if settled.Record.Status != "done" || settled.Record.Conversation != conversation {
+			return "", fmt.Errorf("compaction write not applied: %s", settled.Record.Status)
+		}
+		ids.Entry = settled.Record.Entry
+	}
+	if ids.Entry == 0 {
+		return "", errors.New("compaction entry unavailable")
+	}
+	entry, found, err := r.engine.durable.Entry(ctx, ids.Entry)
+	if err != nil {
+		return "", err
+	}
+	if !found || entry.Conversation != conversation || entry.Kind != "pi.compaction" || len(entry.Model) != 1 {
+		return "", errors.New("invalid durable compaction entry")
+	}
+	message := entry.Model[0]
+	text := goai.GetTextContent(&goai.Message{Role: message.Role, Content: message.Content})
+	summary, hasPrefix := strings.CutPrefix(text, compaction.SummaryPrefix)
+	summary, hasSuffix := strings.CutSuffix(summary, compaction.SummarySuffix)
+	if !hasPrefix || !hasSuffix || strings.TrimSpace(summary) == "" {
+		return "", errors.New("invalid durable compaction summary")
+	}
+	return summary, nil
 }
 
 type observedDurableTool struct {
