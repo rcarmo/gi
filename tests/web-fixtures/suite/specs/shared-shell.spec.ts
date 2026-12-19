@@ -24,7 +24,7 @@ for (const id of ['@ux-shared-001', '@ux-original-001'] as const) for (const [in
     else { await menuButton(page).focus(); await page.keyboard.press('Enter'); }
     await expect(page.getByRole('menu')).toHaveCount(1);
     await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true');
-    for (const item of await page.getByRole('menu').getByRole('menuitem').all()) {
+    for (const item of await page.locator('[role=menu]').locator('[role=menuitem], [role=menuitemcheckbox]').all()) {
       if (await item.isDisabled()) continue;
       await item.focus();
       await expect(item).toBeFocused();
@@ -58,13 +58,13 @@ for (const [id, name] of [
   const input = page.locator(sel('composeInput'));
   await input.fill(`unsent ${n}`);
   await menuButton(page).click();
-  await page.getByRole('menuitem', { name: /show workspace/i }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(page.getByRole('complementary').filter({ hasText: /workspace/i }).first()).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Explorer', exact: true }).locator('.workspace-sidebar').first()).toBeVisible();
   await menuButton(page).click();
-  await page.getByRole('menuitem', { name: /hide workspace/i }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
   // Hidden may mean removed or collapsed to zero size.
-  await expect(page.getByRole('complementary').filter({ hasText: /workspace/i }).first()).toBeHidden();
+  await expect(page.getByRole('tabpanel', { name: 'Explorer', exact: true }).locator('.workspace-sidebar').first()).toBeHidden();
   await expect(input).toHaveValue(`unsent ${n}`);
   expect(page.url()).toContain(encodeURIComponent(session.id));
 });
@@ -87,7 +87,7 @@ for (const [id, name] of [
     for (const s of [mine, other]) {
       await search.fill(key(s.id));
       const name = new RegExp(key(s.id));
-      await expect(page.getByRole('option', { name }).or(page.getByRole('menuitem', { name })).first()).toBeVisible();
+      await expect(page.getByRole('option', { name }).or(page.locator('[role=menu]').locator('[role=menuitem], [role=menuitemcheckbox]').filter({ hasText: name })).first()).toBeVisible();
     }
     await page.keyboard.press('Escape');
     await expect(search).toHaveCount(0);

@@ -1,16 +1,16 @@
 @classic @settings
-Feature: Classic settings dialog
-  This audit scopes the shipped Classic Settings dialog only.
+Feature: v4 Settings tab
+  The workbench opens a Settings tab, with General first and lazy section loading.
 
   Background:
-    Given I am authenticated and on the main chat in the Classic shell
+    Given I am authenticated and on the main chat in the v4 workbench
 
   @ux-settings-dialog-001 @cap-settings-dialog
 
-  Scenario: Rapid shortcut presses open exactly one settings dialog
-    When I trigger the current Classic Settings keyboard shortcut three times quickly
-    Then exactly one settings dialog should be visible
-    And no duplicate settings dialog should remain visible in the UI
+  Scenario: Rapid shortcut presses open exactly one Settings tab
+    When I trigger the current Settings keyboard shortcut three times quickly
+    Then exactly one Settings tab should be visible
+    And no duplicate Settings tab should remain visible in the UI
 
   @ux-settings-dialog-002 @cap-settings-dialog
 
@@ -18,13 +18,13 @@ Feature: Classic settings dialog
     When I open settings
     And I close settings
     And I open settings again on the cached path
-    Then the settings dialog should appear within 1 second
+    Then the Settings tab should appear within 1 second
     And the reopen path should reuse cached settings data instead of a fresh cold load
 
   @ux-settings-dialog-003 @cap-settings-dialog
 
   Scenario: Settings shows loading shell then content
-    When I open settings for the first time in the Classic session
+    When I open settings for the first time in the current session
     Then a loading shell should appear immediately instead of a blank frame
     And the General pane should become visible within 2 seconds
     And General should be the first resolved built-in section

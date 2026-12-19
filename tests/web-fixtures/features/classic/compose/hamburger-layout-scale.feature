@@ -1,15 +1,15 @@
 @classic
-Feature: Classic workspace menu and layout controls
-  Classic controls and stored scale settings are not a guarantee of Visual parity.
+Feature: Classic v4 workbench menu and layout controls
+  These controls target the same v4 workbench that Gi renders in production.
 
   Rule: Workspace menu actions
     Background:
-      Given the Classic workspace menu is open
+      Given the Classic v4 workbench menu is open
 
     @ux-shell-001
-    Scenario: Menu contains New file, Refresh tree, Reindex workspace
+    Scenario: Explorer and menu expose file creation, refresh and reindex
       Given the workspace is visible
-      Then New file, Refresh tree and Reindex workspace actions are enabled
+      Then New file, Refresh tree and reindex controls are enabled
       When I activate one of these actions
       Then the matching workspace action is dispatched
       And the menu closes
@@ -23,9 +23,11 @@ Feature: Classic workspace menu and layout controls
       Then the hidden entries are no longer shown
 
     @ux-shell-003
-    Scenario: Workspace items disabled in chat-only mode
-      Given the workspace is not visible
-      Then the New file, Refresh tree, Reindex workspace and hidden-files actions are disabled
+    Scenario: Explorer can be reopened without hiding its menu commands
+      Given Explorer is not visible
+      Then its menu state is unchecked
+      When Explorer is selected from the menu
+      Then its file controls become available
 
     @ux-shell-004
     Scenario: Terminal and VNC menu controls depend on callbacks
@@ -56,7 +58,7 @@ Feature: Classic workspace menu and layout controls
   Rule: Display scale
     @ux-shell-008
     Scenario: Menu contains display scale control
-      Given the Classic workspace menu is open
+      Given the Classic v4 workbench menu is open
       Then the display scale control reflects the stored client scale setting
       # Piclaw 3.2.5 offers the control only when installed as an app (display-mode standalone or fullscreen);
       # browser tabs cannot emulate that display mode, so suites record this scenario as an environment limit there.

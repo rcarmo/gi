@@ -1,26 +1,24 @@
 @canonical @classic @settings
-Feature: Classic Settings dialog core UX
-  This audit targets the Classic settings dialog and owner-bound settings routes.
-  It does not claim that Visual or other skins expose identical controls or behavior.
+Feature: v4 Settings tab core UX
+  This audit targets the Classic Settings tab and owner-bound settings routes.
+  The v4 workbench exposes these controls through a Settings work tab.
 
   Background:
-    Given I am authenticated in the Classic shell
-    And visible enabled controls open the native Settings dialog for the current session
+    Given I am authenticated in the v4 workbench
 
   @ux-settings-001 @keyboard @workspace-menu @dismissal @cap-settings-dialog @cap-workspace
-  Scenario: Open Settings once and dismiss it without activating the workspace underneath
-    When I open Settings from the keyboard shortcut or the workspace menu
-    Then exactly one Settings dialog is rendered in the body portal above workspace content
-    And the backdrop blocks pointer interaction with the workspace underneath
-    When I dismiss Settings with Escape or a backdrop click
-    Then the dialog closes cleanly
-    And the current session and workspace state are unchanged
+  Scenario: Open Settings once and close it without changing the current draft
+    When I open the Settings tab from the keyboard shortcut or menu
+    Then exactly one Settings tab is selected in the work area
+    When I close Settings
+    Then the composer regains focus and retains its current draft
+    And the session remains unchanged with no prompt submitted
 
   @ux-settings-002 @loading @general @cap-settings-dialog
   Scenario: Cold-open Settings shows a shell immediately and then resolves General
-    When I open Settings for the first time in the session
+    When I open the Settings tab for the first time in the session
     Then a loading shell is visible immediately instead of a blank frame
-    And the dialog fetches shared settings data
+    And the Settings tab fetches shared settings data
     And the General section becomes the first resolved built-in section
 
   @ux-settings-003 @lazy-load @cache @cap-settings-dialog
@@ -37,8 +35,8 @@ Feature: Classic Settings dialog core UX
     Given Settings is open on a searchable section
     Then the header exposes a section-specific search placeholder
     And the search field receives focus when that section becomes active
-    When the dialog width crosses the compact and narrow breakpoints
-    Then the dialog adds the matching responsive layout classes
+    When the Settings tab width crosses the compact and narrow breakpoints
+    Then the Settings tab adds the matching responsive layout classes
     And searchable behavior remains available in the active section
 
   @ux-settings-005 @compaction @dense-controls @cap-compaction @cap-settings-dialog

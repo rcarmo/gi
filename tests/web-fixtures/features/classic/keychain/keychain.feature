@@ -12,7 +12,7 @@ Feature: Keychain and shell secret substitution
     The full detection, retrieval and expansion rules are in shell-environment/shell-environment.feature.
 
   Background:
-    Given I am authenticated and on the main chat in the Classic shell
+    Given I am authenticated and on the main chat in the v4 workbench
 
   @ux-keychain-001 @cap-settings-dialog
   Scenario: Add a credential from Settings

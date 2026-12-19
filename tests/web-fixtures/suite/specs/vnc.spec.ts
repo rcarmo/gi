@@ -5,7 +5,7 @@ import { menu } from '../workspace';
 test('@ux-workspace-015 Surface VNC configuration, read-only, and runtime error gates', async ({ page, runtime }) => {
   await page.goto((await runtime.newSession()).url);
   await menu(page).click();
-  await page.getByRole('menuitem', { name: /open vnc in tab/i }).click();
+  await page.getByRole('menuitem', { name: /^VNC$/i }).click();
   await expect(page.getByRole('tab', { name: /vnc/i }).first()).toBeVisible();
   // A target nothing listens on: the session fails, and the pane says so instead of showing a live display.
   await page.getByLabel(/^server$/i).fill('127.0.0.1');

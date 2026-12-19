@@ -18,7 +18,7 @@ const zenButton = (page: Page, verb: 'Enter' | 'Exit') => page.getByRole('button
 
 async function openTerminalTab(page: Page, sel: Sel) {
   await menu(page).click();
-  await page.getByRole('menuitem', { name: /open terminal in tab|open terminal/i }).first().click();
+  await page.getByRole('menuitem', { name: /^Terminal$/i }).first().click();
   await expect(termTab(page)).toBeVisible();
   await expect(terminal(page, sel)).toBeVisible();
 }

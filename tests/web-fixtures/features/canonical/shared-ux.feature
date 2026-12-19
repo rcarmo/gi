@@ -12,15 +12,15 @@ Feature: Piclaw-compatible interaction model
     And all actions are performed through visible enabled controls
 
   @shell @pointer @keyboard @ux-shared-001
-  Scenario Outline: Open and dismiss the workspace menu
-    Given the workspace menu is closed
-    When I open the workspace menu using <input>
-    Then the workspace menu is open exactly once
+  Scenario Outline: Open and dismiss the v4 workbench menu
+    Given the v4 workbench menu is closed
+    When I open the v4 workbench menu using <input>
+    Then the v4 workbench menu is open exactly once
     And focus can reach each enabled menu item
-    When I dismiss the workspace menu using <dismissal>
-    Then the workspace menu is closed
+    When I dismiss the v4 workbench menu using <dismissal>
+    Then the v4 workbench menu is closed
     And no underlying control is activated
-    And after keyboard dismissal focus returns to the workspace menu button
+    And after keyboard dismissal focus returns to the v4 workbench menu button
 
     Examples:
       | input    | dismissal      |
@@ -30,9 +30,9 @@ Feature: Piclaw-compatible interaction model
   @shell @workspace @responsive @ux-shared-002 @cap-workspace
   Scenario: Show and hide the native workspace
     Given the composer contains canonical unsent content
-    When I choose "Show workspace" from the workspace menu
+    When I choose "Show workspace" from the v4 workbench menu
     Then the native workspace tree is visible
-    And the workspace menu is closed
+    And the v4 workbench menu is closed
     When I hide the workspace
     Then the workspace tree is hidden
     And the current session and composer content are unchanged

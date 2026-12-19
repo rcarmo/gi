@@ -15,7 +15,7 @@ export const envName = (name: string) => {
 /** Open Settings at the section whose control (button, tab or link) shows `label`. */
 export async function openSettingsSection(page: Page, sel: Sel, label: RegExp) {
   await expect(page.locator(sel('composeInput'))).toBeVisible();
-  const dialog = page.locator(sel('settingsDialog'));
+  const dialog = page.getByRole('region', { name: 'Settings', exact: true });
   for (let i = 0; i < 3 && !(await dialog.count()); i++) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Control+Comma');

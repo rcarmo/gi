@@ -166,6 +166,16 @@
       },
       "description": "Only for HTTP routes the suite must call directly (seeding through public API). Keys are canonical route names."
     },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generation", "settings", "workspace"],
+      "properties": {
+        "generation": { "type": "string" },
+        "settings": { "enum": ["work-area-tab"] },
+        "workspace": { "enum": ["explorer"] }
+      }
+    },
     "external": {
       "type": "object",
       "additionalProperties": false,

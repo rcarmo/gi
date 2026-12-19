@@ -67,7 +67,7 @@ for (const [id, name] of [
     await searchBox(page).fill('/');
     await expect(page.getByText('Slash commands', { exact: true })).toBeVisible();
     await searchBox(page).fill('workspace');
-    await expect(page.getByText(/show workspace/i).first()).toBeVisible();
+    await expect(page.getByText(/workspace/i).first()).toBeVisible();
   }
 
   // Enter runs the highlighted action once and keeps the composer draft.
@@ -116,8 +116,10 @@ const surfaces: Record<string, (page: Page, sel: (k: string) => string) => Promi
     return async () => expect(input).toHaveValue('k');
   },
   'input or select': async page => {
-    await page.getByRole('button', { name: /manage sessions|sessions/i }).first().click();
-    const search = searchField(page, /search sessions/i);
+    const trigger = page.getByRole('button', { name: 'Open model picker', exact: true });
+    await trigger.click();
+    const search = page.locator('.compose-model-catalogue').getByRole('combobox', { name: 'Search models', exact: true });
+    await expect(search).toBeVisible();
     await search.focus();
     return async () => expect(search).toHaveValue('k');
   },
@@ -128,18 +130,22 @@ const surfaces: Record<string, (page: Page, sel: (k: string) => string) => Promi
   },
   'workspace sidebar': async page => {
     await page.getByRole('button', { name: /^menu$|workspace menu/i }).first().click();
-    await page.getByRole('menuitem', { name: /show workspace/i }).click();
-    const sidebar = page.getByRole('complementary').filter({ hasText: /workspace/i }).first();
+    await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
+    const sidebar = page.locator('.workbench-view-explorer');
     const control = sidebar.locator('button:visible, [tabindex="0"]:visible, input:visible').first();
     await control.focus();
     return async () => expect(sidebar).toBeVisible();
   },
   'session or model picker': async page => {
-    await page.getByRole('button', { name: /manage sessions|sessions/i }).first().click();
-    const option = page.locator(ENTRY).or(page.getByRole('menuitem')).first();
+    const trigger = page.getByRole('button', { name: 'Open model picker', exact: true });
+    await trigger.click();
+    const popup = page.locator('.compose-model-catalogue');
+    const option = popup.getByRole('option').first();
+    await expect(option).toBeVisible();
     await option.focus();
-    return async () => expect(page.locator(ENTRY).or(page.getByRole('menuitem')).first()).toBeVisible();
+    return async () => expect(popup.getByRole('option').first()).toBeVisible();
   },
+
 };
 
 for (const [id, name] of [

@@ -1,42 +1,28 @@
-@classic @settings @layering
-Feature: Classic settings dialog layering
-  This audit scopes Classic overlay, backdrop, and body-portal behavior only.
-  It does not claim that Visual or other skins share the same stacking values.
-
-  Background:
-    Given I am authenticated and on the main chat in the Classic shell
+@classic
+Feature: v4 Settings workbench placement
+  Settings opens in a work tab. It does not lock the application under a backdrop.
 
   @ux-settings-layering-001 @cap-settings-dialog
-
-  Scenario: Settings backdrop covers workspace pane
-    Given the Classic workspace explorer is open
-    When I open the settings dialog
-    Then a semi-transparent backdrop should cover the viewport above the workspace pane
-    And the backdrop should block clicks from reaching the workspace
+  Scenario: Settings occupies a work tab without a backdrop
+    When I open Settings
+    Then the Settings tab should be selected in the work area
+    And no backdrop should make the rest of the application inert
 
   @ux-settings-layering-002 @cap-settings-dialog
-
-  Scenario: Settings dialog is above all other elements
-    Given the Classic workspace explorer is open
-    When I open the settings dialog
-    Then the settings portal or backdrop should create a fixed overlay stacking context
-    And the settings dialog should render above workspace content at its center point
-    And the settings dialog should be fully visible within the viewport
+  Scenario: Settings fits within the workbench viewport
+    When I open Settings
+    Then the visible Settings region should fit within the viewport
+    And the workbench should have no horizontal overflow
 
   @ux-settings-layering-003 @cap-settings-dialog
-
-  Scenario: Backdrop is partially opaque (not fully transparent or opaque)
-    When I open the settings dialog in the Classic shell
-    Then the backdrop background should be rgba(0, 0, 0, 0.5)
-    And the content behind should be dimmed beneath the overlay
+  Scenario: Settings survives switching between work tabs
+    Given I have Plan and Settings open
+    And I select Appearance in Settings
+    When I switch to Plan and back to Settings
+    Then Appearance should still be selected
+    And closing Settings should return me to Plan
 
   @ux-settings-layering-004 @cap-settings-dialog
-
-  Scenario: Only settings dialog is interactive above the backdrop
-    Given the Classic workspace explorer is open
-    And I open the settings dialog
-    When I try to click a workspace file
-    Then the click should not reach the workspace
-    When I dismiss settings
-    Then the backdrop should no longer be visible
-    And the workspace should become interactive again
+  Scenario: Explorer remains available after closing Settings
+    When I open and close the Settings tab
+    Then I can open Explorer and use its controls

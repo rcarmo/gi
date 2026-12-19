@@ -5,37 +5,39 @@ import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 
 const menuButton = (page: Page) => page.getByRole('button', { name: /^menu$|workspace menu/i }).first();
-const item = (page: Page, name: RegExp) => page.getByRole('menuitem', { name });
-const WORKSPACE_ACTIONS = [/^new file$/i, /^refresh tree$/i, /^reindex workspace$/i];
+const item = (page: Page, name: RegExp) => page.getByRole('menuitem').or(page.getByRole('menuitemcheckbox')).filter({ hasText: name });
 const HIDDEN = /hidden files/i;
 
 async function openMenu(page: Page) {
   await menuButton(page).click();
-  await expect(page.getByRole('menuitem').first()).toBeVisible();
+  await expect(page.locator('[role=menu]').locator('[role=menuitem], [role=menuitemcheckbox]').first()).toBeVisible();
 }
 /** Show or hide the workspace through the menu; leaves the menu closed. */
 async function setWorkspace(page: Page, visible: boolean) {
   await openMenu(page);
-  const toggle = item(page, visible ? /^show workspace$/i : /^hide workspace$/i);
-  if (await toggle.count()) await toggle.click();
+  const toggle = page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ });
+  if ((await toggle.getAttribute('aria-checked') === 'true') !== visible) await toggle.click();
   else await page.keyboard.press('Escape');
-  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.locator('[role=menu]').locator('[role=menuitem], [role=menuitemcheckbox]')).toHaveCount(0);
 }
 async function open(page: Page, runtime: any, sel: (k: string) => string) {
   await page.goto((await runtime.newSession()).url);
   await expect(page.locator(sel('composeInput'))).toBeVisible();
 }
 
-test('@ux-shell-001 Menu contains New file, Refresh tree, Reindex workspace', async ({ page, runtime, sel }) => {
+test('@ux-shell-001 Explorer and menu expose file creation, refresh and reindex', async ({ page, runtime, sel }) => {
   await open(page, runtime, sel);
   await setWorkspace(page, true);
+  const explorer = page.getByRole('tabpanel', { name: 'Explorer' });
+  await expect(explorer.getByRole('button', { name: 'New file', exact: true })).toBeEnabled();
   await openMenu(page);
-  for (const name of WORKSPACE_ACTIONS) await expect(item(page, name)).toBeEnabled();
+  await expect(item(page, /^refresh tree$/i)).toBeEnabled();
+  await expect(item(page, /^reindex workspace$/i)).toBeEnabled();
   // Refresh tree is dispatched to the runtime's workspace, and the menu closes.
   const dispatched = page.waitForRequest(r => /workspace/i.test(new URL(r.url()).pathname));
   await item(page, /^refresh tree$/i).click();
   await dispatched;
-  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.locator('[role=menu]').locator('[role=menuitem], [role=menuitemcheckbox]')).toHaveCount(0);
 });
 
 test('@ux-shell-002 Menu contains hidden files toggle', async ({ page, runtime, sel }) => {
@@ -45,32 +47,38 @@ test('@ux-shell-002 Menu contains hidden files toggle', async ({ page, runtime, 
   const dotEntries = () => page.getByText(/^\.[\w.-]+$/).count();
   const shownBefore = await dotEntries();
   await openMenu(page);
-  await item(page, HIDDEN).click();
+  await page.getByRole('menuitemcheckbox', { name: HIDDEN }).click();
   try {
     await expect.poll(dotEntries).not.toBe(shownBefore);
   } finally {
     // The setting persists on the runtime: always toggle it back.
     await openMenu(page);
-    await item(page, HIDDEN).click();
+    await page.getByRole('menuitemcheckbox', { name: HIDDEN }).click();
   }
   await expect.poll(dotEntries).toBe(shownBefore);
 });
 
-test('@ux-shell-003 Workspace items disabled in chat-only mode', async ({ page, runtime, sel }) => {
+test('@ux-shell-003 Explorer can be reopened without hiding its menu commands', async ({ page, runtime, sel }) => {
   await open(page, runtime, sel);
   await setWorkspace(page, false);
+  await expect(page.getByRole('tabpanel', { name: 'Explorer' })).toBeHidden();
   await openMenu(page);
-  for (const name of [...WORKSPACE_ACTIONS, HIDDEN]) await expect(item(page, name)).toBeDisabled();
+  const explorer = page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ });
+  await expect(explorer).toHaveAttribute('aria-checked', 'false');
+  await expect(item(page, /^refresh tree$/i)).toBeEnabled();
+  await explorer.click();
+  await expect(page.getByRole('tabpanel', { name: 'Explorer' })).toBeVisible();
 });
 
 test('@ux-shell-004 Terminal and VNC menu controls depend on callbacks', async ({ page, runtime, sel }) => {
   await open(page, runtime, sel);
-  for (const [action, tab] of [[/^open terminal in tab$/i, /^terminal/i], [/^open vnc in tab$/i, /^vnc/i]] as const) {
+  for (const [action, tab, label] of [[/^terminal$/i, /^terminal/i, 'Terminal'], [/^vnc$/i, /^vnc/i, 'VNC']] as const) {
     await openMenu(page);
     await expect(item(page, action)).toBeEnabled();
     await item(page, action).click();
     // The client's opener ran: its tab is open and active.
     await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: tab }).getByRole('button', { name: new RegExp(`^Close ${label}$`, 'i') }).click();
   }
 });
 
@@ -107,8 +115,10 @@ test('@ux-shell-006 Hamburger button visible and above safe area', async ({ page
 });
 
 test('@ux-shell-007 Tab close does not activate tab', async ({ page, runtime, sel }) => {
+  // Docked layout keeps launcher and both tab controls available.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, sel);
-  for (const action of [/^open terminal in tab$/i, /^open vnc in tab$/i]) {
+  for (const action of [/^terminal$/i, /^vnc$/i]) {
     await openMenu(page);
     await item(page, action).click();
   }
@@ -132,9 +142,9 @@ test('@ux-shell-007 Tab close does not activate tab', async ({ page, runtime, se
   expect(activated).toEqual([]);
   if (!test.info().project.name.includes('phone')) {
     await openMenu(page);
-    await item(page, /^open terminal in tab$/i).click();
+    await item(page, /^terminal$/i).click();
     await openMenu(page);
-    await item(page, /^open vnc in tab$/i).click();
+    await item(page, /^vnc$/i).click();
     await expect(vnc).toHaveAttribute('aria-selected', 'true');
     await watch(terminal);
     await terminal.hover();

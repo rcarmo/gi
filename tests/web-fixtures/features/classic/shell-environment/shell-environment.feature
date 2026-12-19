@@ -44,7 +44,7 @@ Feature: Shell detection, variable expansion and environment settings
     Piclaw's and look different.
 
   Background:
-    Given I am authenticated and on the main chat in the Classic shell
+    Given I am authenticated and on the main chat in the v4 workbench
 
   @ux-shell-env-001
   Scenario: Run commands in the detected POSIX shell

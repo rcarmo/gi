@@ -5,8 +5,7 @@ import { BodyPortal } from './components/body-portal.js';
 import { getGiSettingsSnapshot, getGiIdentity, saveGiIdentity, getGeneralSettings, saveGeneralSettings } from './api.js';
 import { NumberStepper } from './gi-number-stepper.js';
 import { LazySettingsPane } from './gi-settings-lazy.js';
-import { peekRequestedSettingsSection } from './components/settings-dialog-events.js';
-import { SETTINGS_TAB_OPENING_EVENT } from './components/settings-tab-bridge.js';
+import { rememberSettingsSection, settingsTabSection, SETTINGS_TAB_OPENING_EVENT } from './components/settings-tab-bridge.js';
 
 const sections = ['general', 'models', 'appearance', 'keyboard', 'compaction', 'providers', 'keychain', 'environment', 'authentication'];
 const validSection = (section: string | null) => section && sections.includes(section) ? section : 'general';
@@ -140,13 +139,16 @@ function General() {
 }
 
 export function GiSettingsTabContent({ chatJid, initialSection = 'general', onClose, onDismissed, onMutationStart, onMutationEnd, onApplied, variant = 'dialog' }) {
-    const [section, setSection] = useState(() => validSection(variant === 'tab' ? peekRequestedSettingsSection() : initialSection));
+    const [section, setSection] = useState(() => validSection(variant === 'tab' ? settingsTabSection() : initialSection));
     useEffect(() => {
         if (variant !== 'tab') return;
         const select = (event: Event) => setSection(validSection((event as CustomEvent).detail?.section));
         window.addEventListener(SETTINGS_TAB_OPENING_EVENT, select);
         return () => window.removeEventListener(SETTINGS_TAB_OPENING_EVENT, select);
     }, [variant]);
+    useLayoutEffect(() => {
+        if (variant === 'tab') rememberSettingsSection(section);
+    }, [variant, section]);
     const dialog = useRef<HTMLDivElement>(null);
     const filterRef = useRef<HTMLInputElement>(null);
     const [filter, setFilter] = useState('');

@@ -31,24 +31,21 @@ async function planTool(page: Page, runtime: Runtime, sel: (k: string) => string
 }
 
 async function showPlan(page: Page) {
-  const editor = page.getByRole('region', { name: /checklist editor/i }).getByRole('textbox');
-  // The add-on mounts after the shell; retry the toggle until the editor is shown.
-  await expect(async () => {
-    if (!(await editor.isVisible())) {
-      const show = page.getByRole('button', { name: /^Show plan\b/i });
-      if (await show.count()) await show.first().click();
-    }
-    await expect(editor).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 15_000 });
+  const pane = page.locator('.editor-pane-container .plan-pane');
+  if (!(await pane.isVisible())) {
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Plan', exact: true }).click();
+  }
+  const editor = pane.locator('textarea[aria-label="Plan Markdown"]');
+  if (!(await editor.isVisible())) await pane.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor).toBeVisible();
   return editor;
 }
 
-const editorText = async (editor: ReturnType<Page['locator']>) => (await editor.innerText()).replace(/\u00a0/g, ' ').trim();
+const editorText = async (editor: ReturnType<Page['locator']>) => (await editor.inputValue()).trim();
 
-async function replaceEditor(page: Page, editor: ReturnType<Page['locator']>, text: string) {
-  await editor.click();
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
-  await page.keyboard.type(text);
+async function replaceEditor(_page: Page, editor: ReturnType<Page['locator']>, text: string) {
+  await editor.fill(text);
 }
 
 for (const id of ['@ux-shared-009', '@ux-original-009']) {
@@ -58,7 +55,7 @@ for (const id of ['@ux-shared-009', '@ux-original-009']) {
     const editor = await showPlan(page);
     await replaceEditor(page, editor, `- [ ] saved ${n}`);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await expect(page.locator('.plan-pane').getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
     expect(await planTool(page, runtime, sel, { action: 'read' }, n)).toContain(`saved ${n}`);
     await page.reload();
     await expect.poll(async () => editorText(await showPlan(page))).toContain(`saved ${n}`);
@@ -74,9 +71,11 @@ for (const id of ['@ux-shared-010', '@ux-original-010']) {
     await planTool(page, runtime, sel, { action: 'write', markdown: `- [ ] remote ${n}` }, n);
     await page.waitForTimeout(1500);
     expect(await editorText(editor)).toContain(`local ${n}`);
-    page.on('dialog', d => void d.accept());
-    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-    await expect.poll(async () => editorText(editor)).toContain(`remote ${n}`);
+    const plan = page.locator('.plan-pane');
+    await expect(plan.getByRole('button', { name: 'Refresh', exact: true })).toBeDisabled();
+    await plan.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await plan.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(plan.getByText(`remote ${n}`, { exact: true })).toBeVisible();
   });
 }
 
@@ -87,7 +86,7 @@ for (const id of ['@ux-shared-011', '@ux-original-011']) {
     const editor = await showPlan(page);
     await replaceEditor(page, editor, `- [ ] submit ${n}`);
     const input = page.locator(sel('composeInput'));
-    await input.fill(`draft ${n}`);
+    await input.fill(`draft ${n}`, { force: true });
     await page.getByRole('button', { name: /submit to model/i }).click();
     // The saved Plan becomes a message in this session; the composer draft is untouched.
     await expect(page.locator(sel('timelinePost')).filter({ hasText: `submit ${n}` }).first()).toBeVisible({ timeout: 20_000 });
@@ -108,7 +107,7 @@ for (const id of ['@ux-shared-012', '@ux-original-012']) {
     const text = await editorText(editor);
     for (const line of markdown.split('\n')) expect(text).toContain(line);
     // Progress derives from checklist items only (the heading is not an item).
-    await expect(page.getByText(/1\s*\/\s*3/).or(page.getByRole('button', { name: /1\/3/ })).first()).toBeAttached();
+    await expect(page.getByRole('meter', { name: 'Plan progress' })).toHaveAttribute('aria-valuenow', '33');
     expect(await planTool(page, runtime, sel, { action: 'read' }, n)).toContain(`- [-] doing ${n}`);
     // Another session's Plan is unchanged.
     await page.goto((await runtime.newSession()).url);

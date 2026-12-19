@@ -71,7 +71,7 @@ Feature: Classic workspace flows
     Then the explorer uploads into the resolved folder or the workspace root
     And aggregate progress tracks the current file, total files, filename, and percent
     And a name conflict prompts before retrying with overwrite enabled
-    And the last successful uploaded path becomes selected and previewed when available
+    And the last successful uploaded path becomes selected and can be opened in the editor
     And the target subtree and workspace index status refresh
     And upload failures surface error text on the workspace surface
 

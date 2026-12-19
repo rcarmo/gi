@@ -91,7 +91,7 @@ test('@ux-workspace-004 Toggle hidden files and reload the visible tree state', 
   await uploadFile(page, 'hidden', hidden).catch(() => {});
   const toggle = async () => {
     await menu(page).click();
-    await page.getByRole('menuitem', { name: /hidden/i }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /^Show hidden files$/i }).first().click();
     await page.waitForTimeout(800);
   };
   const shown = async () => !!(await treeRow(page, hidden));
@@ -114,7 +114,7 @@ test('@ux-workspace-004 Toggle hidden files and reload the visible tree state', 
 
 test('@ux-workspace-005 Expose reindex controls without a verified in-pane file-search field', async ({ page }) => {
   await menu(page).click();
-  for (const item of [/^refresh tree$/i, /^reindex workspace$/i, /hidden/i, /new file/i])
+  for (const item of [/^refresh tree$/i, /^reindex workspace$/i, /^Show hidden files$/i])
     await expect(page.getByRole('menuitem', { name: item }).first()).toBeVisible();
   await page.keyboard.press('Escape');
   // Upload is offered in the explorer itself (folder actions may be revealed on hover, so read the markup).
@@ -152,7 +152,7 @@ const pick = (page: Page, files: { name: string; text: string }[]) => pane(page)
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }, files);
 
-test('@ux-workspace-007 Upload files to the resolved folder with progress and overwrite prompts', async ({ page }, info) => {
+test('@ux-workspace-007 Upload files to the resolved folder with progress and overwrite prompts', async ({ page, sel }, info) => {
   test.skip(/webkit/.test(info.project.name), "environment limit: Playwright's WebKit on Linux uploads files without their bytes");
   const n = randomUUID().slice(0, 8);
   const [a, b] = [fixtureName(), fixtureName()];
@@ -170,8 +170,8 @@ test('@ux-workspace-007 Upload files to the resolved folder with progress and ov
     expect(prompts[0]).toContain(a);
     await pick(page, [{ name: a, text: `replaced ${n}` }]);
     await expect.poll(() => prompts.length).toBe(2);
-    await expect.poll(() => previewPath(page)).toBe(a);
-    await expect(pane(page)).toContainText(`replaced ${n}`);
+    await openInEditor(page, sel, a);
+    await expect(page.locator('.cm-content').filter({ visible: true })).toContainText(`replaced ${n}`);
   } finally {
     await removeFiles(page, [a, b]);
   }

@@ -1,11 +1,11 @@
 @classic @compose @theme
 Feature: Classic theme and tint commands
-  The /theme and /tint composer commands change how the Classic shell looks. "Appearance" below means what a user
+  The /theme and /tint composer commands change how the v4 workbench looks. "Appearance" below means what a user
   sees: the page background and the accent colour (for example, the send button under the pointer once a message is
   ready).
 
   Background:
-    Given I am authenticated and on the main chat in the Classic shell
+    Given I am authenticated and on the main chat in the v4 workbench
 
   @ux-theme-001 @cap-theme-tint
   Scenario: /theme with no arguments shows available themes
@@ -21,7 +21,7 @@ Feature: Classic theme and tint commands
 
   @ux-theme-003 @cap-theme-tint
   Scenario: /theme default restores from ristretto visually
-    Given the Classic shell theme is set to "ristretto"
+    Given the v4 workbench theme is set to "ristretto"
     When I type "/theme default" and press Enter in the Classic compose box
     Then the page background and accent colour should return to the default appearance
     And the timeline should show "Theme set to"
@@ -34,7 +34,7 @@ Feature: Classic theme and tint commands
 
   @ux-theme-005 @cap-theme-tint
   Scenario: /theme survives page refresh
-    Given the Classic shell theme is set to "ristretto"
+    Given the v4 workbench theme is set to "ristretto"
     When I refresh the Classic page
     Then the page should still have the ristretto appearance
 
@@ -53,13 +53,13 @@ Feature: Classic theme and tint commands
 
   @ux-theme-008 @cap-theme-tint
   Scenario: Switching tints visibly changes accent color
-    Given the Classic shell is tinted "#e11d48"
+    Given the v4 workbench is tinted "#e11d48"
     When I type "/tint #3b82f6" and press Enter in the Classic compose box
     Then the accent colour and page background should differ from the previous tint
 
   @ux-theme-009 @cap-theme-tint
   Scenario: /tint off clears tint and restores vanilla default
-    Given the Classic shell is tinted "#3b82f6"
+    Given the v4 workbench is tinted "#3b82f6"
     When I type "/tint off" and press Enter in the Classic compose box
     Then the page background and accent colour should return to the default appearance
     And the timeline should show "Tint cleared"
@@ -77,13 +77,13 @@ Feature: Classic theme and tint commands
 
   @ux-theme-012 @cap-theme-tint
   Scenario: /tint survives page refresh
-    Given the Classic shell is tinted "#e11d48"
+    Given the v4 workbench is tinted "#e11d48"
     When I refresh the Classic page
     Then the page should still have the same tinted appearance
 
   @ux-theme-013 @cap-theme-tint
   Scenario: Tint on default, switch to ristretto, switch back
-    Given the Classic shell is tinted "#e11d48"
+    Given the v4 workbench is tinted "#e11d48"
     When I type "/theme ristretto" and press Enter in the Classic compose box
     Then the page should have the ristretto appearance
     When I type "/theme default" and press Enter in the Classic compose box
@@ -91,14 +91,14 @@ Feature: Classic theme and tint commands
 
   @ux-theme-014 @cap-theme-tint
   Scenario: /tint on ristretto switches to default+tint
-    Given the Classic shell theme is set to "ristretto"
+    Given the v4 workbench theme is set to "ristretto"
     When I type "/tint #3b82f6" and press Enter in the Classic compose box
     Then the page background should be light again, tinted
     And the accent colour should become #3b82f6
 
   @ux-theme-015 @cap-theme-tint
   Scenario: Round-trip visual consistency
-    Given the Classic shell theme is "default" with no tint
+    Given the v4 workbench theme is "default" with no tint
     And I note the current appearance
     When I apply tint "#e11d48"
     Then the page background should differ from the noted one

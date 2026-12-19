@@ -7,8 +7,8 @@ import { chromium } from '@playwright/test';
 import type { Browser, Locator, Page } from '@playwright/test';
 
 export const menu = (page: Page) => page.getByRole('button', { name: /^menu$|workspace menu/i }).first();
-export const pane = (page: Page) => page.getByRole('complementary').filter({ hasText: /workspace/i }).first();
-export const tabs = (page: Page) => page.getByRole('tablist').first();
+export const pane = (page: Page) => page.getByRole('tabpanel', { name: 'Explorer', exact: true }).locator('.workspace-sidebar').first();
+export const tabs = (page: Page) => page.locator('.tab-strip[role=tablist]');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The editor tab for a file name. */
 export const tab = (page: Page, name: string) =>
@@ -17,19 +17,17 @@ export const tab = (page: Page, name: string) =>
 /** A tab's close control; while the tab has unsaved changes it reports that instead. */
 export const closeControl = (page: Page, name: string) => tab(page, name).getByRole('button');
 
-/** Open the workspace pane unless it is already shown (its visibility persists across reloads). */
+/** Open Explorer from the v4 menu unless it is already visible. */
 export async function openWorkspace(page: Page) {
-  await expect(menu(page)).toBeVisible();
-  await page.waitForTimeout(300);
   if (await pane(page).isVisible()) return;
   await menu(page).click();
-  await page.getByRole('menuitem', { name: /show workspace/i }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
   await expect(pane(page)).toBeVisible();
 }
 
 export async function previewPath(page: Page) {
-  const text = await pane(page).innerText().catch(() => '');
-  return text.match(/path:\s*(\S+)/)?.[1] ?? '';
+  const selected = pane(page).getByRole('treeitem', { selected: true }).first();
+  return selected.getAttribute('data-item-path').catch(() => null).then(path => path ?? '');
 }
 
 /** The tree row for a name, ignoring the selected file's preview (which repeats the name). */
@@ -40,45 +38,16 @@ export async function treeRow(page: Page, name: string) {
   return await match.count() ? match : null;
 }
 
-/** Create a file with "New file"; it is selected in the preview. Returns its name. */
+/** Create an untitled file and return the new selected tree path. */
 export async function newFile(page: Page) {
   await openWorkspace(page);
-  // The preview of the created file: a changed selection showing an empty file. (A restored selection may name a
-  // deleted file that the new one reuses, and a just-saved file's modification time can still update.)
-  const shown = async () => {
-    const text = await pane(page).innerText().catch(() => '');
-    return `${text.match(/path:\s*(\S+)/)?.[1] ?? ''}|${text.match(/modified:\s*([^\n]+)/)?.[1] ?? ''}|${text.match(/size:\s*([^\n]+)/)?.[1] ?? ''}`;
-  };
-  const previous = await shown();
-  const writes: string[] = [];
-  const log = (r: any) => { if (r.request().method() !== 'GET' && /file/i.test(r.url())) writes.push(`${r.request().method()} ${r.status()} ${(r.request().postData() ?? '').slice(0, 60)}`); };
-  page.on('response', log);
-  // If the proposed name is taken, the runtime may ask for one: accept its suggestion, as a user would.
-  const prompt = (d: any) => { writes.push(`dialog ${d.type()} "${d.message().slice(0, 40)}" default="${d.defaultValue()}"`); if (d.type() === 'prompt') void d.accept(d.defaultValue()).catch(() => {}); };
-  page.on('dialog', prompt);
+  const before = new Set(await pane(page).getByRole('treeitem').evaluateAll(rows => rows.map(row => row.getAttribute('data-item-path'))));
+  await pane(page).getByRole('button', { name: 'New file', exact: true }).click();
   let created = '';
-  const changed = async () => { const now = await shown(); created = now.split('|')[0]; return created !== '' && now !== previous && /^0\s*B$/i.test(now.split('|')[2]); };
-  for (let attempt = 1; ; attempt++) {
-    const button = pane(page).getByRole('button', { name: /^new file$/i }).first();
-    writes.push(`click ${attempt} enabled=${await button.isEnabled().catch(() => '?')}`);
-    await button.click();
-    // Setup only: with a stale tree (rcarmo/piclaw#1520) the client may propose a taken name and create nothing until
-    // the tree is refreshed.
-    if (await expect.poll(changed, { timeout: 4_000 }).toBe(true).then(() => true, () => false)) break;
-    if (attempt === 4) { page.off('response', log); page.off('dialog', prompt); throw new Error(`newFile: nothing created (preview ${await shown()}; writes ${JSON.stringify(writes)})`); }
-    if (attempt === 3) {
-      // A refresh can stay stale; a reload lists the real tree.
-      await page.reload();
-      await openWorkspace(page);
-      await page.waitForTimeout(1500);
-    } else {
-      await pane(page).getByRole('button', { name: /^refresh tree$/i }).click();
-    }
-    await page.waitForTimeout(500);
-    if (await changed()) break;
-  }
-  page.off('response', log);
-  page.off('dialog', prompt);
+  await expect.poll(async () => {
+    created = await previewPath(page);
+    return created !== '' && !before.has(created);
+  }).toBe(true);
   return created;
 }
 
@@ -151,7 +120,7 @@ export async function uncover(page: Page, target: Locator) {
   }).catch(() => false);
   if (!covered) return;
   await menu(page).click();
-  await page.getByRole('menuitem', { name: /hide workspace/i }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
   await expect(pane(page)).toBeHidden();
 }
 
@@ -302,7 +271,7 @@ export async function openInEditor(page: Page, sel: (k: string) => string, name:
       await (await treeRow(page, name))!.click();
       await expect.poll(() => previewPath(page), { timeout: 3_000 }).toBe(name);
     }).toPass({ timeout: 15_000 });
-    await pane(page).getByRole('button', { name: /^open in editor$/i }).click();
+    if (!(await tab(page, name).count())) await pane(page).getByRole('button', { name: /^open in editor$/i }).click();
   }
   await uncoverEditor(page, sel);
   await uncover(page, tab(page, name));

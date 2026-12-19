@@ -1,5 +1,5 @@
-# Frozen Classic compliance fixtures
+# Piclaw v4 workbench compliance fixtures
 
-The shared catalogue and runner come from [fixtures-vibes `b52c149`](https://github.com/rcarmo/fixtures-vibes/tree/b52c14942406d59552a6b64fbfcb5b83de475b9a). Gi tracks them here rather than loading a Git submodule. The lifecycle and report entry points use Gi’s test scratch directory.
+Gi keeps the fixtures-vibes catalogue and stable scenario IDs pinned from `b52c149`, but this copy states the accepted Piclaw v4.0.8 surface. Settings and Plan are work-area tabs, Explorer is a native side-bar view, and terminal/VNC launchers keep their v4 labels. The profile records that UI generation explicitly so a v3 modal assertion cannot silently pass as v4 coverage.
 
-Run `make fixtures-vibes` for the six-project matrix, or `make fixtures-vibes-focused FIXTURES_SPEC_ARGS='--project=chromium-phone --grep @ux-shell-006'` for a smoke check. These compatibility tests do not replace the Gi-owned `make test-web-v4-visual` fixture.
+Run `make fixtures-vibes` for the six-project matrix, or `make fixtures-vibes-focused FIXTURES_SPEC_ARGS='--project=chromium-phone --grep @ux-shell-006'` for a smoke check. Keep `make test-web-v4-visual` as the owned screenshot and contrast gate; the compatibility suite exercises the same UI through the public fixture provider.

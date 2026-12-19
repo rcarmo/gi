@@ -9,17 +9,17 @@ Feature: Classic Piclaw interaction model
     And session "research" is available
 
   @ux-original-001 @shell @pointer @keyboard
-  Scenario: Open and dismiss the workspace menu
-    Given the workspace menu is closed
-    When I activate the workspace menu trigger
-    Then the workspace menu is shown
+  Scenario: Open and dismiss the v4 workbench menu
+    Given the v4 workbench menu is closed
+    When I activate the v4 workbench menu trigger
+    Then the v4 workbench menu is shown
     When I click outside the menu or press Escape
-    Then the workspace menu closes
+    Then the v4 workbench menu closes
 
   @ux-original-002 @shell @workspace @cap-workspace
   Scenario: Toggle workspace visibility without submitting the draft
     Given the composer contains unsent text
-    When I choose the workspace visibility action
+    When I choose the Explorer menu action
     Then the workspace visibility changes
     And the action does not submit the composer
     When I choose the visibility action again
@@ -88,14 +88,14 @@ Feature: Classic Piclaw interaction model
     And selection alone does not submit the command
 
   @ux-original-009 @plan @addon-dependent
-  Scenario: Save Markdown through the Plan sidebar
-    Given the Plan sidebar shows the selected chat's Markdown
+  Scenario: Save Markdown through the Plan tab
+    Given the Plan tab shows the selected chat's Markdown
     When I edit the Markdown and activate Save
     Then the session-scoped "plan" tool reads the saved Markdown
     And a reload shows the saved Markdown
 
   @ux-original-010 @plan @addon-dependent
-  Scenario: Keep dirty Plan text when a remote update arrives
+  Scenario: Keep dirty Plan text in the work-area tab when a remote update arrives
     Given the Plan editor contains unsaved edits
     When the "plan" tool stores different text for the same chat
     Then the editor retains the local text
@@ -104,14 +104,14 @@ Feature: Classic Piclaw interaction model
 
   @ux-original-011 @plan @addon-dependent
   Scenario: Save a Plan before submitting it to the model
-    Given the Plan sidebar is open with checklist text
+    Given the Plan tab is open with checklist text
     And the composer contains an unsent draft
     When I activate Submit to model
     Then the Plan is saved and sent as a message to the captured chat
     And the composer draft is unchanged
 
   @ux-original-012 @plan @addon-dependent
-  Scenario: Represent checklist progress in the Plan sidebar
+  Scenario: Represent checklist progress in the Plan tab
     Given the selected chat's plan contains a heading and pending, in-progress and completed checklist items
     Then the editor shows "- [ ]", "- [-]" and "- [x]" lines and the heading as Markdown
     And the progress display counts only checklist items
