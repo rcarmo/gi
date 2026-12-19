@@ -525,7 +525,7 @@ func main() {
 		}
 	}
 	if os.Getenv("GI_UX_COMPACTION") != "" {
-		cfg.Compaction = config.CompactionSettings{Enabled: true, ThresholdTokens: 8000, KeepRecentTokens: 40}
+		cfg.Compaction = config.CompactionSettings{Enabled: true, ThresholdTokens: 8000, KeepRecentTokens: 10}
 		cfg.Hooks.TimeoutMS = 55000
 	}
 	cfg.Hooks.TimeoutMS = 55000

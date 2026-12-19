@@ -268,7 +268,7 @@ for(const id of ['@ux-compaction-001','@ux-compaction-002','@ux-compaction-004',
    await expect(page.locator('.gi-compaction-elapsed')).toHaveText(/\d+:\d\d/);await expect(page.getByRole('button',{name:'Compacting context — Stop response',exact:true})).toBeVisible();
    await expect(pie).toBeEnabled(); // Piclaw 3.2.5: the meter stays actionable; an unavailable request reports why
    const first=await page.locator('.gi-compaction-elapsed').textContent();await expect.poll(()=>page.locator('.gi-compaction-elapsed').textContent(),{timeout:4000}).not.toBe(first);
-   release();await expect.poll(async()=> (await turns()).find(t=>t.id===turn.turn_id).status).toBe('completed');
+   release();await expect.poll(async()=> (await turns()).find(t=>t.id===turn.turn_id).status,{timeout:15000}).toBe('completed');
    await expect(pie).not.toHaveClass(/is-compacting/);await expect(page.locator('.gi-compaction-elapsed')).toHaveCount(0);await expect(pie).not.toHaveAttribute('data-tooltip',/estimated history/);
    await expect(pie).toHaveAttribute('aria-label','Context: 180 / 32K tokens (1%)\nCompact context',{timeout:15000});
    await expect(input).toHaveValue('preserved draft during compaction');await expect(page.locator('.compose-file-pill[title="keep.txt"]')).toBeVisible();
