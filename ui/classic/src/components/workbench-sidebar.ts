@@ -769,7 +769,7 @@ export function WorkbenchSidebar({
   );
 
   return html`
-    <aside ref=${asideRef} class=${`workbench-sidebar${shown ? '' : ' collapsed'}${drawerMode ? ' drawer' : ''}`} data-view=${view} aria-label="Side bar">
+    <div role="group" ref=${asideRef} class=${`workbench-sidebar${shown ? '' : ' collapsed'}${drawerMode ? ' drawer' : ''}`} data-view=${view} aria-label="Side bar">
       <nav class="workbench-activity-bar" role="tablist" aria-orientation="vertical" aria-label="Views">
         ${WORKBENCH_VIEWS.map((item) => html`
           <button
@@ -924,7 +924,7 @@ export function WorkbenchSidebar({
         </footer>
       `}
       </div>
-    </aside>
+    </div>
     ${!drawerMode && html`
       <div
         ref=${splitterRef}

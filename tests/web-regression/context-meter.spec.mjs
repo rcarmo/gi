@@ -51,7 +51,9 @@ test('Disabled context control explains capability and never applies another ses
   await expect(pie).toHaveCount(0);
   await switchTo(child);await expect(pie).toHaveAccessibleDescription('Not enough eligible context');release();await handled;await page.unroute(`**/api/sessions/${main.id}/compaction`);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await expect(pie).toHaveAccessibleDescription('Not enough eligible context');await expect(pie).not.toHaveAttribute('data-tooltip',/Old session only/);expect(writes).toBe(0);
-  await switchTo(main.id);await expect(input).toHaveValue('context reason draft');await expect(pie).toHaveAccessibleDescription('Not enough eligible context');
+  await switchTo(main.id);await expect(input).toHaveValue('context reason draft');
+  // Wait through one native background refresh after the intercepted read.
+  await expect(pie).toHaveAccessibleDescription('Not enough eligible context',{timeout:15000});
  }finally{release?.();}
 });
 

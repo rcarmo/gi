@@ -142,6 +142,8 @@ jobs:
           go-version-file: go.mod
           cache: false
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
       - name: Resolve scratch
         run: |
           eval "$(make -s test-env RACE=)"
@@ -328,7 +330,9 @@ jobs:
   context-browser:
     name: Context meter and native compaction ownership
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # One 16-case desktop compaction project takes about three minutes;
+    # allow for six serial projects, the context-meter suite and profiling.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
@@ -489,6 +493,8 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
       - name: Resolve project-owned scratch before installs
         run: |
           eval "$(make -s test-env RACE=)"
@@ -527,6 +533,8 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
       - name: Resolve project-owned scratch before installs
         run: |
           eval "$(make -s test-env RACE=)"
