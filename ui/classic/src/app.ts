@@ -1217,7 +1217,7 @@ function GiApp({ ownerAuthenticated = false }: { ownerAuthenticated?: boolean })
                     onInjectQueuedFollowup=${(item: any) => mutateQueue('steer', item)}
                     onRemoveQueuedFollowup=${(item: any) => mutateQueue('remove', item)}
                     onMoveQueuedFollowup=${(from: number, to: number) => mutateQueue('move', from, to)}
-                    contextUsage=${hostContextUsage(contextUsage, contextUsage != null, compactState, !!manualCompact, {notice, pending:compactPending, stopPending, now:activityNow, estimate:compactionEstimateLabel(notice), elapsed:compactionElapsed(notice?.started_at,activityNow)})}
+                    contextUsage=${hostContextUsage(contextUsage, contextUsage != null, compactState, !!manualCompact, {notice, pending:compactPending, stopPending, now:activityNow, estimate:compactionEstimateLabel(notice), elapsed:compactionElapsed(notice, activityNow)})}
                     activeEditorPath=${attachableEditorPath}
                     onAttachEditorFile=${() => {
                         if (!attachableEditorPath) return;

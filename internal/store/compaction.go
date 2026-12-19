@@ -42,6 +42,17 @@ func (s *Store) BeginCompaction(ctx context.Context, sessionID, turnID string, p
 	return seq, nil
 }
 
+// PendingProjectedCompaction returns the native task owning the current
+// automatic compaction projection, not a prior or manually started operation.
+func (s *Store) PendingProjectedCompaction(ctx context.Context, sessionID, turnID string) (seq int, task string, err error) {
+	err = s.db.QueryRowContext(ctx, `select seq, json_extract(payload_json, '$.durable_task')
+		from (select seq,event_type,payload_json from turn_events where session_id=? and turn_id=?
+		and event_type in ('compaction.started','compaction.completed','compaction.cancelled','compaction.failed','compaction.suppressed')
+		order by seq desc limit 1) where event_type='compaction.started'
+		and json_type(payload_json, '$.durable_task')='text'`, sessionID, turnID).Scan(&seq, &task)
+	return
+}
+
 // FinishCompaction persists outcome, optional summary and phase restoration in
 // one transaction. It returns the committed outcome (possibly cancelled).
 func (s *Store) FinishCompaction(ctx context.Context, sessionID, turnID string, startedSeq int, outcome, summary string, payload map[string]any) (string, error) {

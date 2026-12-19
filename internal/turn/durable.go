@@ -165,18 +165,29 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		transport = ""
 	}
 	autoCompact := r.engine.autoCompaction()
-	settings := durable.RequestSettings{Transport: transport, CompactionOverrides: &durable.CompactionSettings{Enabled: &autoCompact}}
+	settings := durable.RequestSettings{Transport: transport}
+	compactionPolicy := durable.CompactionSettings{Enabled: &autoCompact}
 	if cfg.Compaction.ReserveTokens > 0 {
-		settings.CompactionOverrides.ReserveTokens = &cfg.Compaction.ReserveTokens
+		compactionPolicy.ReserveTokens = &cfg.Compaction.ReserveTokens
+	}
+	// Native foreground compaction checks contextWindow - reserve. Preserve
+	// Gi's absolute threshold when it is below the model's available budget.
+	if catalogue := inference.DurableModel(model.Provider, model.ID); catalogue != nil && cfg.Compaction.ThresholdTokens > 0 {
+		reserve := catalogue.ContextWindow - cfg.Compaction.ThresholdTokens
+		if reserve > cfg.Compaction.ReserveTokens {
+			compactionPolicy.ReserveTokens = &reserve
+			zero := 0
+			compactionPolicy.BackgroundTokens = &zero
+		}
 	}
 	if cfg.Compaction.KeepRecentTokens > 0 {
-		settings.CompactionOverrides.KeepRecentTokens = &cfg.Compaction.KeepRecentTokens
+		compactionPolicy.KeepRecentTokens = &cfg.Compaction.KeepRecentTokens
 	}
 	if run.turn.Metadata["operation"] == "manual_compaction" {
 		zero := 0
-		settings.CompactionOverrides.KeepRecentTokens = &zero
+		compactionPolicy.KeepRecentTokens = &zero
 	}
-	patch := durable.AgentPatch{Model: &model, ThinkingLevel: &thinking, Settings: &settings}
+	patch := durable.AgentPatch{Model: &model, ThinkingLevel: &thinking, Settings: &settings, Compaction: &compactionPolicy}
 	codemodeOff := r.engine.sessionCodemodeMode(ctx, run.sessionID) == "off"
 	if allowed, restricted := durableToolScope(run.turn.Metadata); restricted {
 		if codemodeOff {
@@ -265,6 +276,9 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		toolMu.Lock()
 		defer toolMu.Unlock()
 		for _, event := range events {
+			if event.Type == "compaction_end" {
+				r.finishAutomaticCompactionView(ctx, run, conversation.ID(), event.Task, ctx.Err() != nil)
+			}
 			r.durableEvent(ctx, run, activeTools, event)
 		}
 		return nil
@@ -292,6 +306,7 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		}
 		if ctx.Err() != nil && !r.engine.closing.Load() {
 			stream.Stop()
+			r.finishAutomaticCompactionView(ctx, run, conversation.ID(), 0, true)
 			toolMu.Lock()
 			for task, tool := range activeTools {
 				r.projectDurableToolEvent(ctx, run, task, tool.name, tool.callID, "cancelled", map[string]any{"duration_ms": time.Since(tool.started).Milliseconds()})
@@ -306,6 +321,9 @@ func (r *sessionRunner) runDurableTurn(ctx context.Context, s *store.Store, run 
 		finish(fmt.Errorf("submission %d did not produce an answer (%s)", submission.ID(), result.Record.Reason))
 		return
 	}
+	// Reconcile the current projection if turn settlement reached this
+	// goroutine before the terminal compaction event reached the watcher.
+	r.finishAutomaticCompactionView(ctx, run, conversation.ID(), 0, false)
 	previousResponses, err := r.projectDurableActivity(ctx, run, conversation, result.Record)
 	if err != nil {
 		finish(err)

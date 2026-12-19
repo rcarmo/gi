@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -69,6 +70,34 @@ func TestCompactionCommitAndOccurrenceOwnership(t *testing.T) {
 		t.Fatal(turn, err)
 	}
 }
+func TestProjectedCompactionKeepsNativeTaskAndOccurrenceScoped(t *testing.T) {
+	s := compactionStore(t)
+	ctx := t.Context()
+	seq, err := s.BeginCompaction(ctx, "A", "run", map[string]any{"durable_task": "42"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, task, err := s.PendingProjectedCompaction(ctx, "A", "run"); err != nil || got != seq || task != "42" {
+		t.Fatal(got, task, err)
+	}
+	if _, _, err := s.PendingProjectedCompaction(ctx, "foreign", "run"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if out, err := s.FinishProjectedCompaction(ctx, "A", "run", seq, "completed", "native summary", nil); err != nil || out != "completed" {
+		t.Fatal(out, err)
+	}
+	if _, _, err := s.PendingProjectedCompaction(ctx, "A", "run"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if _, err := s.FinishProjectedCompaction(ctx, "A", "run", seq, "completed", "duplicate", nil); !errors.Is(err, ErrCompactionInactive) {
+		t.Fatal(err)
+	}
+	messages, err := s.ListMessages(ctx, "A")
+	if err != nil || len(messages) != 1 || messages[0].Content != "native summary" || messages[0].Payload["durable_context"] != true {
+		t.Fatal(messages, err)
+	}
+}
+
 func TestCompactionCancelCannotBeResurrected(t *testing.T) {
 	s := compactionStore(t)
 	ctx := context.Background()

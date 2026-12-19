@@ -525,7 +525,7 @@ func main() {
 		}
 	}
 	if os.Getenv("GI_UX_COMPACTION") != "" {
-		cfg.Compaction = config.CompactionSettings{Enabled: true, ThresholdTokens: 30, KeepRecentTokens: 10}
+		cfg.Compaction = config.CompactionSettings{Enabled: true, ThresholdTokens: 8000, KeepRecentTokens: 40}
 		cfg.Hooks.TimeoutMS = 55000
 	}
 	cfg.Hooks.TimeoutMS = 55000
@@ -600,8 +600,8 @@ func main() {
 				return turn.HookResponse{Payload: map[string]any{"summary": "Manual summary of decisions and pending work."}}, nil
 			}
 			last := ""
-			if len(req.Messages) > 0 {
-				last = goai.GetTextContent(&req.Messages[len(req.Messages)-1])
+			if turn, err := s.GetTurn(ctx, req.TurnID); err == nil {
+				last = turn.Prompt
 			}
 			m := regexp.MustCompile(`UX compact (complete|suppress):([a-zA-Z0-9_-]+)`).FindStringSubmatch(last)
 			if len(m) > 2 {

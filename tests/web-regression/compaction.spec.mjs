@@ -26,8 +26,9 @@ async function fixture(page,request,info,mode='complete'){
  await page.addInitScript(id=>{if(!localStorage.getItem('gi_session_id'))localStorage.setItem('gi_session_id',id);},main.id);
  await page.goto('/');const input=page.getByRole('textbox',{name:inputName,exact:true});await expect(input).toBeVisible();
  const sent=page.waitForResponse(r=>r.url().endsWith(`/api/sessions/${main.id}/prompt`)&&r.request().method()==='POST');
- await input.fill(`UX compact ${mode}:${token} UX meter tokens:180`);await input.press('Enter');const turn=await(await sent).json();
- await expect.poll(async()=> (await activity()).compaction?.active).toBe(true);
+ await input.fill(`UX compact ${mode}:${token} UX meter tokens:180\n${'deterministic context padding '.repeat(1600)}`);await input.press('Enter');const turn=await(await sent).json();
+ // The durable scheduler may start this task after a cold model/registry load.
+ await expect.poll(async()=> (await activity()).compaction?.active,{timeout:15000}).toBe(true);
  await expect(page.locator('.compose-context-pie')).toHaveClass(/is-compacting/);
  await input.fill('preserved draft during compaction');
  await page.locator('.compose-box input[type=file]').setInputFiles({name:'keep.txt',mimeType:'text/plain',buffer:Buffer.from('preserved')});
@@ -284,13 +285,14 @@ test('@ux-compaction-005 Suppression reports native detail and retains draft',as
 });
 
 test('@ux-context-003 Manual Compact capability, callback and preserved draft',async({page,request},info)=>{
+ test.setTimeout(60000);
 
  const token=`manual-${info.project.name}-${Date.now()}`;const main=await(await request.post('/api/sessions',{data:{agent_id:token,title:token}})).json();
  const turns=async()=>(await(await request.get(`/api/sessions/${main.id}/turns`)).json()).turns||[];
  await page.addInitScript(id=>localStorage.setItem('gi_session_id',id),main.id);await page.goto('/');
  const input=page.getByRole('textbox',{name:inputName,exact:true}),pie=page.locator('.compose-context-pie');
  await expect(pie).toBeEnabled();await expect(pie).toHaveAttribute('data-tooltip',/Not enough eligible context/);
- for(let i=0;i<2;i++){const res=await(await request.post(`/api/sessions/${main.id}/prompt`,{data:{prompt:`manual history ${i}`,model:'ux-local/gate'}})).json();await expect.poll(async()=> (await turns()).find(t=>t.id===res.turn_id).status).toBe('completed');}
+ for(let i=0;i<2;i++){const res=await(await request.post(`/api/sessions/${main.id}/prompt`,{data:{prompt:`manual history ${i}`,model:'ux-local/gate'}})).json();await expect.poll(async()=> (await turns()).find(t=>t.id===res.turn_id).status,{timeout:15000}).toBe('completed');}
  await expect(pie).toBeEnabled({timeout:15000});await expect(pie).not.toHaveAttribute('aria-description',/.+/);await expect(pie).toHaveAttribute('data-tooltip',/Compact context/);
  await input.fill('unsent manual draft');await page.locator('.compose-box input[type=file]').setInputFiles({name:'manual.txt',mimeType:'text/plain',buffer:Buffer.from('keep')});
  const beforeUsage=(await(await request.get(`/api/sessions/${main.id}/model`)).json()).context_usage;

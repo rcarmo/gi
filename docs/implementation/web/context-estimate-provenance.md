@@ -14,6 +14,10 @@ is shown only when explicitly supplied as a valid native estimate, never inferre
 from absence. Backend arithmetic, compaction admission and the measured-only
 `context_usage` contract are unchanged.
 
+## Durable automatic compaction
+
+Gi applies the configured compaction policy to the durable conversation. A foreground compaction binds its activity record to the active Gi turn and the native task ID. The hook estimates tokens in the selected history prefix. A completed native task supplies the exact journal entry for the summary, so Gi can project it without rewriting model history. Suppressed and cancelled tasks publish an outcome without a summary.
+
 ## Web Shared35 evidence
 
 The canonical `@shared-35` journey in `session-thinking.spec.mjs` covers all clauses:

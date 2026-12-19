@@ -18,7 +18,7 @@ func (e *Engine) beforeDurableCompact(ctx context.Context, input durable.BeforeC
 	if err != nil {
 		return nil, err
 	}
-	turnID, _, err := e.store.GetSessionActiveTurn(ctx, sessionID)
+	turnID, claim, err := e.store.GetSessionActiveTurn(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -34,6 +34,11 @@ func (e *Engine) beforeDurableCompact(ctx context.Context, input durable.BeforeC
 	messages := make([]goai.Message, 0, len(input.Messages))
 	for _, receipt := range input.Messages {
 		messages = append(messages, goai.Message{Role: receipt.Role, Content: receipt.Content, Timestamp: receipt.Timestamp})
+	}
+	if input.Reason != "manual" {
+		if task, ok, lookupErr := api.Task(ctx, api.TaskID()); lookupErr == nil && ok && task.Owner != 0 && !task.Background {
+			e.startAutomaticCompactionView(ctx, sessionID, turnID, claim, task.ID, input.Reason, messages)
+		}
 	}
 	payload := map[string]any{"reason": input.Reason, "first_kept_entry": durableEntryString(input.FirstKept), "entries": len(input.Entries)}
 	if input.Instructions != nil {
