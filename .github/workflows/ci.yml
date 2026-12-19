@@ -13,6 +13,9 @@ permissions:
 env:
   PROFILING: "1"
   PROFILE_KEEP: "0"
+  # Multiple Make targets share one job-owned GI_TEST_RUN_ROOT. Individual
+  # profiled targets prune their captures but must not delete the next target's TMPDIR/results.
+  GI_TEST_KEEP_RESULTS: "1"
 
 jobs:
   test:
