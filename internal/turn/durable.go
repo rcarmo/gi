@@ -416,8 +416,11 @@ func (r *sessionRunner) durableEvent(ctx context.Context, run *preparedTurnRun, 
 	switch event.Type {
 	case "message_update":
 		for _, change := range event.Changes {
-			if change.Type == "text_delta" || change.Type == "thinking_delta" {
-				emit(change.Type, map[string]any{"delta": change.Delta})
+			switch change.Type {
+			case "text_delta":
+				emit("agent_draft_delta", map[string]any{"delta": change.Delta})
+			case "thinking_delta":
+				emit("agent_thought_delta", map[string]any{"delta": change.Delta})
 			}
 		}
 	case "tool_execution_start":

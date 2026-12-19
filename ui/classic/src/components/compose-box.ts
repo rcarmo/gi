@@ -1458,11 +1458,13 @@ export function ComposeBox({
     }, [searchMode]);
 
     // Fetch dynamic commands from the server for autocomplete
-    const slashCommandInput = content.startsWith('/');
+    const slashCommandInput = !composeServices.fetchCommands && content.startsWith('/');
+    const dismissedSlashDraft = useRef<string | null>(null);
     useLayoutEffect(() => {
         dynamicCommandsRef.current = null;
         dynamicCommandsChatJidRef.current = null;
         setCommandCatalogueFailed(false);
+        dismissedSlashDraft.current = null;
         setShowSlash(false);
         setSlashMatches([]);
     }, [currentChatJid, allowCommands]);
@@ -1743,7 +1745,7 @@ export function ComposeBox({
     const updateSlashAutocomplete = (value) => {
         // Only trigger when the entire input is a slash command (starts with /)
         // and contains no newlines (single-line command)
-        if (searchMode || document.activeElement?.closest('.settings-dialog') || !value.startsWith('/') || value.includes('\n')) {
+        if (searchMode || value === dismissedSlashDraft.current || document.activeElement?.closest('.settings-dialog') || !value.startsWith('/') || value.includes('\n')) {
             setShowSlash(false);
             setSlashMatches([]);
             return;
@@ -3041,6 +3043,7 @@ export function ComposeBox({
                 }
                 if (e.key === 'Escape') {
                     e.preventDefault();
+                    dismissedSlashDraft.current = slashValue;
                     setShowSlash(false);
                     setSlashMatches([]);
                     return;
@@ -3313,7 +3316,7 @@ export function ComposeBox({
             const hint = modelHintRef.current;
             const target = event.target;
             if (popup && popup.contains(target)) return;
-            if (hint && hint.contains(target)) return;
+            if (hint?.contains(target) || target?.closest?.('.compose-model-hint-btn')) return;
             setShowModelPopup(false);
         };
 
@@ -3445,6 +3448,7 @@ export function ComposeBox({
     // Auto-resize textarea
     const handleInput = (e) => {
         const value = e.target.value;
+        if (value !== dismissedSlashDraft.current) dismissedSlashDraft.current = null;
         if (speechRecognitionRef.current && e?.isTrusted) retireSpeechRecognition();
         setSubmitError(null);
         setSubmitNotice(null);
