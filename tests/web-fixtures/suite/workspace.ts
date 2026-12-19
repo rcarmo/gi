@@ -17,11 +17,21 @@ export const tab = (page: Page, name: string) =>
 /** A tab's close control; while the tab has unsaved changes it reports that instead. */
 export const closeControl = (page: Page, name: string) => tab(page, name).getByRole('button');
 
-/** Open Explorer from the v4 menu unless it is already visible. */
+const explorerTab = (page: Page) => page.getByRole('tab', { name: 'Explorer', exact: true });
+const toggleExplorerView = (page: Page) => page.evaluate(() =>
+  window.dispatchEvent(new CustomEvent('piclaw:workbench-command', { detail: { command: 'view', view: 'explorer' } })));
+
+/** Open the native v4 Explorer side bar unless it is already visible. */
 export async function openWorkspace(page: Page) {
   if (await pane(page).isVisible()) return;
-  await menu(page).click();
-  await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
+  if (await explorerTab(page).isVisible()) await explorerTab(page).click();
+  else {
+    // Compact layouts use the same native workbench command as the global
+    // menu; wait for the shell's command listener before requesting the view.
+    await expect(page.getByTestId('hamburger')).toHaveCount(1);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await toggleExplorerView(page);
+  }
   await expect(pane(page)).toBeVisible();
 }
 
@@ -118,9 +128,12 @@ export async function uncover(page: Page, target: Locator) {
     const hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + Math.min(10, r.height / 2));
     return !!hit && !el.contains(hit) && !!hit.closest('aside, [role=complementary]');
   }).catch(() => false);
-  if (!covered) return;
-  await menu(page).click();
-  await page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).click();
+  const drawerVisible = await page.locator('.workbench-sidebar.drawer').isVisible().catch(() => false);
+  if (!covered && !drawerVisible) return;
+  // Piclaw v4 owns Explorer in the native activity bar. Compact layouts
+  // expose the same view toggle through the workbench menu instead.
+  if (await explorerTab(page).isVisible()) await explorerTab(page).click();
+  else await toggleExplorerView(page);
   await expect(pane(page)).toBeHidden();
 }
 

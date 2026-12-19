@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {spawn} from 'node:child_process';
-import {mkdtempSync,mkdirSync,rmSync,writeFileSync,createWriteStream} from 'node:fs';
+import {existsSync,mkdtempSync,mkdirSync,rmSync,writeFileSync,createWriteStream} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import {createServer,request as httpRequest} from 'node:http';
@@ -40,7 +40,7 @@ async function environment(page,info,options={}){
  await page.addInitScript(id=>{if(!localStorage.getItem('gi_session_id'))localStorage.setItem('gi_session_id',id);},main.id);
  await page.goto(origin);const input=page.getByRole('textbox',{name:inputName,exact:true});await expect(input).toBeVisible();
  await expect(page.locator('.compose-connection-status')).toHaveCount(0);
- return {origin,main,input,api,frames,replay(frame){for(const res of connections)res.write(frame.raw);},ready:()=>releaseInitial(),release:token=>writeFileSync(join(dir,token),'go'),async drop(){await expect.poll(()=>connections.size).toBeGreaterThan(0);blocked=true;for(const res of connections)res.destroy();},resume(){blocked=false;},stop,start,
+ return {origin,main,input,api,frames,replay(frame){for(const res of connections)res.write(frame.raw);},ready:()=>releaseInitial(),awaitGate:async token=>expect.poll(()=>existsSync(join(dir,token))).toBe(true),release:token=>writeFileSync(join(dir,token),'go'),async drop(){await expect.poll(()=>connections.size).toBeGreaterThan(0);blocked=true;for(const res of connections)res.destroy();},resume(){blocked=false;},stop,start,
   async close(){await page.close();releaseInitial();for(const res of connections)res.destroy();await new Promise(r=>proxy.close(r));await stop();log.end();rmSync(dir,{recursive:true,force:true});}};
 }
 
@@ -195,6 +195,7 @@ test('Gi Stop reconnect retains draft, advances queue and ignores stale terminal
   // Reconnect intentionally drops transient text. Emit a fresh delta only once
   // the native second connection has delivered its readiness frame.
   await expect.poll(()=>env.frames.filter(f=>f.type==='connected'&&f.data.chat_jid===`gi:${main.id}`).length).toBeGreaterThanOrEqual(2);
+  await env.awaitGate(newToken+'.ready');
   env.release(newToken+'.more');
   const draftPreview=page.locator('.agent-thinking').filter({has:page.locator('.agent-thinking-title').filter({hasText:'Draft'})});
   await expect(draftPreview).toContainText('Draft line 16');

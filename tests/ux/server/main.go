@@ -157,6 +157,18 @@ func main() {
 				emit(map[string]any{"id": "fixture", "object": "chat.completion.chunk", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"role": "assistant", "reasoning_content": thought, "content": draft}, "finish_reason": nil}}})
 			}
 			delta(lines("Thought", 1, 12), lines("Draft", 1, 12))
+			// The native durable progress publisher trails provider chunks by
+			// 100ms. Mark the fixture ready only after that initial snapshot has
+			// had a complete publication window, so the next gate adds a fresh
+			// delta instead of racing/coalescing into the initial chunk.
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(150 * time.Millisecond):
+			}
+			if err := os.WriteFile(filepath.Join(gates, match[1]+".ready"), []byte("ready"), 0600); err != nil {
+				return
+			}
 			tick := time.NewTicker(20 * time.Millisecond)
 			defer tick.Stop()
 			deadline := time.After(55 * time.Second)

@@ -258,9 +258,9 @@ test('native timeline controls and Settings fields receive their own keyboard ev
   await copy.evaluate(el=>{(window as any).__functionalKeys=[];el.addEventListener('keydown',e=>(window as any).__functionalKeys.push(e.key));});
   await copy.press('q');expect(await page.evaluate(()=>(window as any).__functionalKeys)).toEqual(['q']);await expect(page.locator('.timeline-quick-actions')).toHaveCount(0);
   await page.getByRole('button',{name:'Open model picker',exact:true}).click();const popup=page.getByRole('listbox',{name:'Models',exact:true});await expect(popup).toBeVisible();
-  const active=await popup.locator('[aria-selected="true"]').textContent();await page.keyboard.press('Control+,');const dialog=page.getByRole('region',{name:'Settings',exact:true}),name=dialog.getByLabel('Assistant display name',{exact:true});await name.focus();
+  await page.keyboard.press('Control+,');const dialog=page.getByRole('region',{name:'Settings',exact:true}),name=dialog.getByLabel('Assistant display name',{exact:true});await expect(popup).toHaveCount(0);await name.focus();
   await name.evaluate(el=>{(window as any).__functionalKeys=[];el.addEventListener('keydown',e=>(window as any).__functionalKeys.push(e.key));});
-  await name.press('q');await name.press('ArrowDown');expect(await page.evaluate(()=>(window as any).__functionalKeys)).toEqual(['q','ArrowDown']);expect(await popup.locator('[aria-selected="true"]').textContent()).toBe(active);
+  await name.press('q');await name.press('ArrowDown');expect(await page.evaluate(()=>(window as any).__functionalKeys)).toEqual(['q','ArrowDown']);
   await page.getByRole('button',{name:'Close Settings',exact:true}).click();await expect(dialog).toHaveCount(0);
   expect((await (await request.get(`/api/sessions/${id}/turns`)).json()).turns).toHaveLength(1);
 });

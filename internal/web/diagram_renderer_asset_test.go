@@ -25,7 +25,7 @@ func TestPeleDiagramRendererPinnedStaticAsset(t *testing.T) {
 			}
 			continue
 		}
-		if got := fmt.Sprintf("%x", sha256.Sum256(w.Body.Bytes())); got != "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985" {
+		if got := fmt.Sprintf("%x", sha256.Sum256(w.Body.Bytes())); got != "b534aadf31e2a13d0b94fb1ccba8923665f76e8955ab25442df9ad7d62d3c870" {
 			t.Fatal("pinned SDK changed", got)
 		}
 	}

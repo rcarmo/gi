@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { requireRevision } from './gi-revision-state.js';
+import { requireRevision, snapshotRevision, type Revision } from './gi-revision-state.js';
 import { notifyModelSettlement } from './gi-model-invalidation.js';
 /**
  * api.ts — Gi API adapter.
@@ -23,6 +23,21 @@ import { PageLeavingError, pageRequestLifetime } from './gi-page-requests.js';
 const pageRequestSignal = pageRequestLifetime(typeof window !== 'undefined' ? window : new EventTarget());
 
 const API_BASE = '';
+
+const workspaceEditRevisions = new Map<string, Revision>();
+const approvedWorkspaceOverwrites = new Map<string, Revision>();
+
+function rememberWorkspaceRevision(path: string, payload: any) {
+    const normalized = String(path || '').trim();
+    const revision = snapshotRevision(payload);
+    if (normalized && revision !== null) workspaceEditRevisions.set(normalized, revision);
+    return payload;
+}
+
+function workspaceFileRequest(path: string, maxBytes = 20000, mode: string | null = null) {
+    const edit = mode === 'edit' ? '&mode=edit' : '';
+    return request(`/api/workspace/file?path=${encodeURIComponent(path)}&max_bytes=${maxBytes}${edit}`);
+}
 
 // ── Core request helper ────────────────────────────────────────────────────
 
@@ -683,9 +698,22 @@ export async function getWorkspaceTree(path = '', depth = 1, showHidden = false)
 }
 
 // `mode: 'edit'` asks for the complete text for an editor (up to 256 KiB; 400 "File too large to edit" otherwise).
+// Remember only snapshots loaded by the editor as ordinary baselines. Conflict review reads use the
+// unremembered helper below so inspecting a remote version never silently authorises a save.
 export async function getWorkspaceFile(path: string, maxBytes = 20000, mode: string | null = null) {
-    const edit = mode === 'edit' ? '&mode=edit' : '';
-    return request(`/api/workspace/file?path=${encodeURIComponent(path)}&max_bytes=${maxBytes}${edit}`);
+    return rememberWorkspaceRevision(path, await workspaceFileRequest(path, maxBytes, mode));
+}
+
+export async function getWorkspaceFileSnapshot(path: string, maxBytes = 20000, mode: string | null = 'edit') {
+    return workspaceFileRequest(path, maxBytes, mode);
+}
+
+export function approveWorkspaceOverwrite(path: string, revision: unknown) {
+    approvedWorkspaceOverwrites.set(String(path || '').trim(), requireRevision(revision));
+}
+
+export function clearWorkspaceOverwriteApproval(path: string) {
+    approvedWorkspaceOverwrites.delete(String(path || '').trim());
 }
 
 export async function getWorkspaceIndexStatus(scope = 'all') {
@@ -702,9 +730,21 @@ export async function createWorkspaceFile(path: string, name: string, content = 
     return request('/api/workspace/file', { method: 'POST', body: JSON.stringify({ path, name, content }) });
 }
 
-export async function updateWorkspaceFile(path: string, content: string, expectedRevision: unknown) {
-    const expected_revision = requireRevision(expectedRevision);
-    return request('/api/workspace/file', { method: 'PUT', body: JSON.stringify({ path, content, expected_revision }) });
+export async function updateWorkspaceFile(path: string, content: string, expectedRevision?: unknown) {
+    const normalized = String(path || '').trim();
+    const approved = approvedWorkspaceOverwrites.get(normalized);
+    approvedWorkspaceOverwrites.delete(normalized);
+    const expected_revision = requireRevision(arguments.length >= 3
+        ? expectedRevision
+        : approved ?? workspaceEditRevisions.get(normalized));
+    const payload = await request('/api/workspace/file', {
+        method: 'PUT',
+        body: JSON.stringify({ path, content, expected_revision }),
+    });
+    if (normalized && payload && payload.revision !== undefined) {
+        workspaceEditRevisions.set(normalized, requireRevision(payload.revision));
+    }
+    return payload;
 }
 
 export async function renameWorkspaceFile(path: string, name: string) {

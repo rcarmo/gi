@@ -87,7 +87,9 @@ test('workspace subtree queries honour depth and hidden files through the visibl
  const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === '/api/workspace/tree' && new URL(r.url()).searchParams.get('show_hidden') === 'true');
  await page.getByTestId('hamburger').click();await page.getByRole('menuitemcheckbox',{name:'Show hidden files',exact:true}).click();
  await refreshed;
- await page.getByRole('treeitem', { name: folder, exact: true }).press('ArrowRight');
+ const folderRow=page.getByRole('treeitem', { name: folder, exact: true });
+ await folderRow.click();
+ if(await folderRow.getAttribute('aria-expanded')!=='true') await folderRow.press('ArrowRight');
  await expect(page.getByRole('treeitem', { name: '.hidden.txt', exact: true })).toBeVisible();
 });
 

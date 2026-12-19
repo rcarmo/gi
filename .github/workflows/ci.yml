@@ -34,7 +34,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -96,7 +96,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -146,7 +146,7 @@ jobs:
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
       - name: Resolve scratch
         run: |
           eval "$(make -s test-env RACE=)"
@@ -171,7 +171,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -209,7 +209,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -259,7 +259,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -302,7 +302,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -343,7 +343,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -381,7 +381,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -420,7 +420,7 @@ jobs:
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -457,7 +457,7 @@ jobs:
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -497,7 +497,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
       - name: Resolve project-owned scratch before installs
         run: |
           eval "$(make -s test-env RACE=)"
@@ -537,7 +537,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
       - name: Resolve project-owned scratch before installs
         run: |
           eval "$(make -s test-env RACE=)"
@@ -576,7 +576,7 @@ jobs:
           cache: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |
@@ -657,7 +657,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.5.0"
 
       - name: Resolve project-owned scratch before installs
         run: |

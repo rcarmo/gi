@@ -74,7 +74,7 @@
     "pickerHighlight": "[role='menuitem'].active, [role='option'][aria-selected='true']"
   },
   "tools": {
-    "shell": "shell"
+    "shell": "bash"
   },
   "commands": {
     "selectModel": "/model fixture-vibes/{model}",

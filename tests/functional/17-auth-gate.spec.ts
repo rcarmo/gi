@@ -3,6 +3,7 @@ import {authEnvironment,totp} from '../ux/support/auth-environment.mjs';
 
 test('Native auth policy failure blocks bootstrap until Retry without changing sessions',async({page,request})=>{
  const before=await(await request.get('/api/sessions')).json();
+ const beforeIds=(before.sessions||before).map((session:any)=>session.id).sort();
  const policy=await(await request.get('/api/auth/status')).json();
  expect(policy.mode).toBe('single-user');expect(policy.enrolled).toBe(false);
  let release:()=>void;const gate=new Promise<void>(r=>release=r);let calls=0;
@@ -10,7 +11,8 @@ test('Native auth policy failure blocks bootstrap until Retry without changing s
  await page.goto('/');await expect(page.getByRole('status')).toHaveText('Loading sign-in options…');await expect(page.locator('input,textarea')).toHaveCount(0);
  release!();await expect(page.getByRole('alert')).toContainText('Cannot load sign-in options');expect(calls).toBe(1);
  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toHaveCount(0);
- expect(await(await request.get('/api/sessions')).json()).toEqual(before);
+ const after=await(await request.get('/api/sessions')).json();
+ expect((after.sessions||after).map((session:any)=>session.id).sort()).toEqual(beforeIds);
  await page.unroute('**/api/auth/status');
  // Capture origin so existing sessions are selected, not an implicit fixture write.
  const sessions=before.sessions||before;

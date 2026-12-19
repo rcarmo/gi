@@ -44,12 +44,11 @@ test.describe('Compose interaction', () => {
     await waitForAppShell(page);
     const input = getComposeInput(page);
     await input.fill('');
-    const postCountBefore = await page.locator('.post').count();
+    const admissions:string[]=[];
+    page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/prompt'))admissions.push(r.url());});
     await input.press('Enter');
-    await page.waitForTimeout(1000);
-    const postCountAfter = await page.locator('.post').count();
-    // No new post should appear
-    expect(postCountAfter).toBe(postCountBefore);
+    await page.waitForTimeout(500);
+    expect(admissions).toEqual([]);
   });
 
   test('typing reaches the compose input', async ({ page }) => {

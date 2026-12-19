@@ -432,6 +432,22 @@ func (r *sessionRunner) durableEvent(ctx context.Context, run *preparedTurnRun, 
 		r.engine.broadcast(run.sessionID, values)
 	}
 	switch event.Type {
+	case "message_start":
+		if event.Message == nil || event.Message.Role != goai.RoleAssistant {
+			return
+		}
+		for _, block := range event.Message.Content {
+			switch block.Type {
+			case "text":
+				if block.Text != "" {
+					emit("agent_draft_delta", map[string]any{"delta": block.Text})
+				}
+			case "thinking":
+				if block.Thinking != "" {
+					emit("agent_thought_delta", map[string]any{"delta": block.Thinking})
+				}
+			}
+		}
 	case "message_update":
 		for _, change := range event.Changes {
 			switch change.Type {

@@ -23,6 +23,39 @@ import (
 	"github.com/rcarmo/go-ai/durable"
 )
 
+func TestDurableInitialAssistantPartialProjectsDraftAndThought(t *testing.T) {
+	engine := &Engine{}
+	events := engine.Subscribe("session")
+	defer engine.Unsubscribe("session", events)
+	runner := sessionRunner{engine: engine}
+	run := &preparedTurnRun{sessionID: "session", turnID: "turn", agentID: "agent"}
+	runner.durableEvent(t.Context(), run, map[durable.ID]observedDurableTool{}, durable.AgentEvent{
+		Type: "message_start",
+		Message: &durable.MessageReceipt{Role: goai.RoleAssistant, Content: []goai.ContentBlock{
+			{Type: "thinking", Thinking: "initial thought"},
+			{Type: "text", Text: "initial draft"},
+		}},
+	})
+
+	first, second := <-events, <-events
+	if first["type"] != "agent_thought_delta" || first["delta"] != "initial thought" || first["turn_id"] != "turn" {
+		t.Fatalf("unexpected thought event: %#v", first)
+	}
+	if second["type"] != "agent_draft_delta" || second["delta"] != "initial draft" || second["chat_jid"] != "gi:session" {
+		t.Fatalf("unexpected draft event: %#v", second)
+	}
+
+	runner.durableEvent(t.Context(), run, map[durable.ID]observedDurableTool{}, durable.AgentEvent{
+		Type: "message_start",
+		Message: &durable.MessageReceipt{Role: goai.RoleUser, Content: []goai.ContentBlock{{Type: "text", Text: "not a preview"}}},
+	})
+	select {
+	case event := <-events:
+		t.Fatalf("non-assistant start leaked a preview: %#v", event)
+	default:
+	}
+}
+
 func TestDurableEngineProjectsSubmittedPrompt(t *testing.T) {
 	ctx := t.Context()
 	s := openTestStore(t)

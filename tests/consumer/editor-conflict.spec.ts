@@ -8,7 +8,6 @@ test('@ux-workspace-018 Gi consumer: Reload, reviewed conditional Overwrite and 
   test.setTimeout(120000);
   const session = await runtime.newSession();
   const created: string[] = [];
-  page.once('dialog', d => void d.accept());
   await page.goto(session.url);
   await openWorkspace(page);
   const name = await editorFile(page, sel, 'v1', n => created.push(n));

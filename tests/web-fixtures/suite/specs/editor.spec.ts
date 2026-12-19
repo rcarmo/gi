@@ -268,7 +268,8 @@ test('@ux-workspace-018 Resolve an editor file conflict with the supplied action
 
   // Save copy: the editor's text goes to a new file next to it.
   await conflict('copy');
-  const listed = async () => new Set((await pane(page).innerText().catch(() => '')).split('\n').map(l => l.trim()).filter(Boolean));
+  const listed = async () => new Set<string>((await pane(page).getByRole('treeitem').evaluateAll(rows =>
+    rows.map(row => row.getAttribute('data-item-path') || '').filter(Boolean))) as string[]);
   await openWorkspace(page);
   const before = await listed();
   await uncoverEditor(page, sel);
@@ -281,8 +282,7 @@ test('@ux-workspace-018 Resolve an editor file conflict with the supplied action
     return copy;
   }, { message: 'a copy appears in the workspace tree' }).not.toBe('');
   created.push(copy);
-  await (await treeRow(page, copy))!.click();
-  await expect.poll(() => pane(page).innerText()).toContain('local-copy');
+  expect(await diskText(page, sel, copy)).toBe('v1 remote-reload local-overwrite local-copy');
 });
 
 test('@ux-workspace-019 Keep edits made while a save is in progress', async ({ page, runtime, sel }) => {

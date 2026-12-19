@@ -2888,9 +2888,10 @@ export function ComposeBox({
         }
         if (showModelPopup) return false;
         if (showSessionPopup) {
-            // Activate an explicitly focused native control normally. Enter
-            // on Close must not select the highlighted session instead.
-            if (e.target?.closest?.('.compose-session-popup button, .compose-session-popup a')) return false;
+            // Preserve native action controls (close, pin, popout, delete), but
+            // let the listbox option itself continue to own typeahead/navigation.
+            if (e.target?.closest?.('.compose-session-popup button, .compose-session-popup a')
+                && !e.target?.closest?.('.compose-session-popup .compose-model-popup-item[role="option"]')) return false;
             const currentSessionPopupEntries = sessionPopupEntriesRef.current;
             const currentIndex = Math.max(0, currentSessionPopupEntries.findIndex(entry => entry.key === sessionPopupKeyRef.current));
             const inSessionSearch = Boolean(e.target?.classList?.contains?.('compose-session-search'));
