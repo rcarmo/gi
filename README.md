@@ -1,5 +1,8 @@
 # gi
 
+> [!WARNING]
+> This repository is archived and deprecated in favour of [`dip`](https://github.com/rcarmo/dip), which packages upstream Pi and its durable SQLite session backend directly into a standalone Linux executable.
+
 <img src="docs/icon-256.png" width="128" alt="gi">
 
 A coding agent built on `go-ai`, informed by lessons learned from Pi, Piclaw, and Vibes.
